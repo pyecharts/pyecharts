@@ -1,8 +1,9 @@
+import json
 import random
 import unittest
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Bar3D, Timeline
+from pyecharts.charts import Bar, Bar3D, Grid, Timeline
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -39,6 +40,16 @@ class TestTimeLine(unittest.TestCase):
             )
         )
         self.tl = Timeline().add(bar0, "year 2015")
+
+    def test_timeline_preserves_grid_layout_for_each_frame(self):
+        chart = Bar().add_xaxis(["a"]).add_yaxis("sales", [1])
+        first = Grid().add(chart, grid_opts=opts.GridOpts(pos_left="10%"))
+        second = Grid().add(chart, grid_opts=opts.GridOpts(pos_left="30%"))
+        timeline = Timeline().add(first, "first").add(second, "second")
+
+        frames = json.loads(timeline.dump_options())["options"]
+        self.assertEqual(frames[0]["grid"][0]["left"], "10%")
+        self.assertEqual(frames[1]["grid"][0]["left"], "30%")
 
     def test_default_label(self):
         self.assertEqual(
