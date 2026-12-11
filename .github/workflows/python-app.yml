@@ -32,11 +32,20 @@ jobs:
             os: macos-latest
           - python-version: "3.7"
             os: ubuntu-latest
+          # Python < v3.10 is not available on Ubuntu 26.04.
+          - python-version: "3.8"
+            os: ubuntu-latest
+          - python-version: "3.9"
+            os: ubuntu-latest
         include: # So run those legacy versions on Intel CPUs.
           # No ci env to test macos 13 with python3.7
           #- python-version: "3.7"
           #  os: macos-13
           - python-version: "3.7"
+            os: ubuntu-22.04
+          - python-version: "3.8"
+            os: ubuntu-22.04
+          - python-version: "3.9"
             os: ubuntu-22.04
     runs-on: ${{ matrix.os }}
     steps:
