@@ -112,6 +112,7 @@ class Timeline(Base):
                 "backgroundColor": chart.options.get("backgroundColor"),
                 "legend": chart.options.get("legend"),
                 "series": chart.options.get("series"),
+                "grid": chart.options.get("grid"),
                 "xAxis": chart.options.get("xAxis"),
                 "yAxis": chart.options.get("yAxis"),
                 "title": chart.options.get("title"),
