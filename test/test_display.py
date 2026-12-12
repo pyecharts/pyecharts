@@ -29,7 +29,11 @@ class TestDisplay(unittest.TestCase):
             css=["css1", "css2"],
         )
         self.assertEqual(obj_1.data, js_content)
-        self.assertIn(js_content, obj_1._repr_javascript_())
+        rendered = obj_1._repr_javascript_()
+        self.assertIn(js_content, rendered)
+        self.assertEqual(rendered.count('link.rel = "stylesheet";'), 2)
+        self.assertIn('link.href = "css1";', rendered)
+        self.assertIn('link.href = "css2";', rendered)
 
     def test_display_javascript_v2(self):
         obj = Javascript(
