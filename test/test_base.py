@@ -3,8 +3,9 @@ from datetime import datetime
 from unittest.mock import patch
 
 from pyecharts.charts import Bar
-from pyecharts.options import InitOpts, RenderOpts
-from pyecharts.globals import CurrentConfig, Locale
+from pyecharts.commons.utils import JsCode
+from pyecharts.options import InitOpts, LabelOpts, RenderOpts
+from pyecharts.globals import CurrentConfig, Locale, ThemeType
 from pyecharts.charts.base import Base, default
 from pyecharts.options.series_options import AnimationOpts
 
@@ -77,6 +78,23 @@ class TestBaseClass(unittest.TestCase):
         mock_time = datetime.strptime(mock_time_str, "%Y-%m-%d %H:%M:%S")
         assert default(mock_time) == "2022-04-14T14:42:00"
 
+    def test_dump_options_with_js_code_is_repeatable(self):
+        formatter = JsCode("function(p){return p.name + '\\n' + p.value;}")
+        c = (
+            Bar()
+            .add_xaxis(["A"])
+            .add_yaxis("series0", [1], label_opts=LabelOpts(formatter=formatter))
+        )
+        first = c.dump_options()
+        self.assertIn("p.name + '\\n' + p.value", first)
+        # Dumping again (e.g. a second render) must give the same output
+        self.assertEqual(first, c.dump_options())
+        # The JsCode object itself is left untouched
+        self.assertEqual(
+            formatter.js_code,
+            "--x_x--0_0--function(p){return p.name + '\\n' + p.value;}--x_x--0_0--",
+        )
+
     def test_base_animation_option(self):
         c0 = Base(init_opts=InitOpts(animation_opts=AnimationOpts(animation=False)))
         self.assertEqual(c0.options.get("animation"), False)
@@ -90,6 +108,16 @@ class TestBaseClass(unittest.TestCase):
 
         c1 = Base(init_opts=InitOpts(chart_id="1234567"))
         self.assertEqual(c1.get_chart_id(), "1234567")
+
+    def test_dark_theme_loads_theme_js(self):
+        c = Base(init_opts=InitOpts(theme=ThemeType.DARK))
+        content = c.render_embed()
+        self.assertIn("themes/dark.js", content)
+
+    def test_white_theme_does_not_load_theme_js(self):
+        c = Base(init_opts=InitOpts(theme=ThemeType.WHITE))
+        content = c.render_embed()
+        self.assertNotIn("themes/", content)
 
     def test_use_echarts_stat(self):
         c0 = Base().use_echarts_stat()
