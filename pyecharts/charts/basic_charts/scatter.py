@@ -21,7 +21,7 @@ class Scatter(RectChart):
     ) -> types.Optional[types.Sequence]:
         if self.options.get("dataset") is not None:
             return None
-        elif len(self._xaxis_data) == 0:
+        elif len(self._xaxis_data) == 0 or len(y_axis) == 0:
             return y_axis
         elif isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
