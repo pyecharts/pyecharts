@@ -170,7 +170,7 @@
         {% endfor %}
     {%- else -%}
         {% for dep in c.dependencies %}
-            <script type="text/javascript" src="{{ dep }}"></script>
+            <script type="text/javascript" src="{{ dep }}"{% if dep.endswith('/echarts-gl.min.js') %} charset="utf-8"{% endif %}></script>
         {% endfor %}
     {%- endif %}
 {%- endmacro %}
