@@ -28,7 +28,7 @@ _lib_t2 = """
 });"""
 
 _css_t = """var link = document.createElement("link");
-    link.ref = "stylesheet";
+    link.rel = "stylesheet";
     link.type = "text/css";
     link.href = "%s";
     document.head.appendChild(link);
