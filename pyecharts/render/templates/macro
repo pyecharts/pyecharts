@@ -184,7 +184,7 @@
 {%- macro display_tablinks(chart) -%}
     <div class="tab">
         {% for c in chart %}
-            <button class="tablinks" onclick="showChart(event, '{{ c.chart_id }}')">{{ c.tab_name }}</button>
+            <button class="tablinks" onclick="showChart(event, '{{ c.chart_id }}')">{{ chart._tab_names[loop.index0] }}</button>
         {% endfor %}
     </div>
 {%- endmacro %}
