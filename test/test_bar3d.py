@@ -5,9 +5,21 @@ from unittest.mock import patch
 from pyecharts import options as opts
 from pyecharts.charts import Bar3D
 from pyecharts.faker import Faker
+from pyecharts.globals import CurrentConfig, NotebookType
 
 
 class TestBar3DChart(unittest.TestCase):
+
+    def test_bar3d_external_gl_script_declares_utf8(self):
+        chart = Bar3D().add("bars", [[0, 0, 1]])
+        with patch.object(CurrentConfig, "NOTEBOOK_TYPE", NotebookType.NTERACT):
+            outputs = (chart.render_embed(), chart.render_notebook()._repr_html_())
+
+        for html in outputs:
+            self.assertRegex(
+                html, r'<script [^>]*src="[^"]*/echarts-gl\.min\.js" charset="utf-8">'
+            )
+            self.assertRegex(html, r'<script [^>]*src="[^"]*/echarts\.min\.js">')
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_bar3d_base(self, fake_writer):
