@@ -9,6 +9,17 @@ from pyecharts.faker import Faker
 
 
 class TestScatterChart(unittest.TestCase):
+    def test_scatter_empty_series_with_xaxis(self):
+        chart = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .add_yaxis("filtered", [])
+            .add_yaxis("all", [1, 2])
+        )
+        series = json.loads(chart.dump_options())["series"]
+        self.assertEqual(series[0]["data"], [])
+        self.assertEqual(series[1]["data"], [["A", 1], ["B", 2]])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_scatter_base(self, fake_writer):
         c = (
