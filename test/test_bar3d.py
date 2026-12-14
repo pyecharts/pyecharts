@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import Bar3D
+from pyecharts.datasets import FILENAMES, register_files
 from pyecharts.faker import Faker
 from pyecharts.globals import CurrentConfig, NotebookType
 
@@ -20,6 +21,22 @@ class TestBar3DChart(unittest.TestCase):
                 html, r'<script [^>]*src="[^"]*/echarts-gl\.min\.js" charset="utf-8">'
             )
             self.assertRegex(html, r'<script [^>]*src="[^"]*/echarts\.min\.js">')
+
+    def test_bar3d_renamed_gl_asset_declares_utf8(self):
+        js_host = "https://example.invalid/assets/"
+        chart = Bar3D(init_opts=opts.InitOpts(js_host=js_host)).add("bars", [[0, 0, 1]])
+        with patch.dict(FILENAMES):
+            register_files({"echarts-gl": ["mirror-gl", "js"]})
+            with patch.object(CurrentConfig, "NOTEBOOK_TYPE", NotebookType.NTERACT):
+                outputs = (chart.render_embed(), chart.render_notebook()._repr_html_())
+
+        for html in outputs:
+            self.assertIn(f'src="{js_host}mirror-gl.js" charset="utf-8"', html)
+            self.assertIn(f'src="{js_host}echarts.min.js">', html)
+        self.assertEqual(
+            chart.dependencies,
+            [f"{js_host}echarts.min.js", f"{js_host}mirror-gl.js"],
+        )
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_bar3d_base(self, fake_writer):
