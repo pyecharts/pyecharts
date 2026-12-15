@@ -113,6 +113,45 @@ class TestGridComponent(unittest.TestCase):
         )
         return bar_1
 
+    def test_grid_keeps_indices_local_when_reusing_a_chart(self):
+        bar = self._chart_for_set_grid_index()
+        first = (
+            Grid()
+            .add(self._chart_for_set_grid_index(), opts.GridOpts())
+            .add(bar, opts.GridOpts())
+        )
+        second = Grid().add(bar, opts.GridOpts())
+
+        for name in ("xAxis", "yAxis"):
+            self.assertEqual(first.options["series"][1][name + "Index"], 1)
+            self.assertEqual(second.options[name][0]["gridIndex"], 0)
+            self.assertIsNone(bar.options[name][0]["gridIndex"])
+            self.assertIsNone(bar.options["series"][0][name + "Index"])
+
+    def test_grid_repeated_chart_keeps_each_placement(self):
+        bar = self._chart_for_set_grid_index()
+        grid = Grid()
+        for _ in range(3):
+            grid.add(bar, opts.GridOpts())
+
+        for name in ("xAxis", "yAxis"):
+            self.assertEqual(
+                [axis["gridIndex"] for axis in grid.options[name]], [0, 1, 2]
+            )
+            self.assertEqual(
+                [item[name + "Index"] for item in grid.options["series"]], [0, 1, 2]
+            )
+
+    def test_grid_keeps_own_datazoom_and_visualmap_lists(self):
+        bar = self._chart_for_grid_with_multiple_datazoom_and_visualmap()
+        grid = Grid()
+        for _ in range(3):
+            grid.add(bar, opts.GridOpts())
+
+        for name in ("dataZoom", "visualMap"):
+            self.assertEqual(len(grid.options[name]), 6)
+            self.assertEqual(len(bar.options[name]), 2)
+
     def test_grid_set_grid_index(self):
         bar_1 = self._chart_for_set_grid_index()
         bar_2 = self._chart_for_set_grid_index()
