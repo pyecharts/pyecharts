@@ -169,8 +169,9 @@
             </script>
         {% endfor %}
     {%- else -%}
+        {% set script_charsets = c._script_charsets | default({}) %}
         {% for dep in c.dependencies %}
-            <script type="text/javascript" src="{{ dep }}"></script>
+            <script type="text/javascript" src="{{ dep }}"{% if dep in script_charsets %} charset="{{ script_charsets[dep] }}"{% endif %}></script>
         {% endfor %}
     {%- endif %}
 {%- endmacro %}
