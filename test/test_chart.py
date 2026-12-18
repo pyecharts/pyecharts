@@ -2,7 +2,8 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Line, Bar
+from pyecharts.charts import Bar, Line
+from pyecharts.commons.utils import JsCode
 
 
 class TestChartClass(unittest.TestCase):
@@ -248,3 +249,35 @@ class TestChartClass(unittest.TestCase):
         bar.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("xAxis", content)
+
+    def test_overlap_keeps_formatter_helpers_in_order(self):
+        currency = "const currency = '$';"
+        formatter = "const formatPrice = p => currency + p.value[1];"
+        bar = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [2]).add_js_funcs(currency)
+        line = (
+            Line()
+            .add_xaxis(["Jan"])
+            .add_yaxis(
+                "Price", [5], label_opts=opts.LabelOpts(formatter=JsCode("formatPrice"))
+            )
+            .add_js_funcs(currency, formatter)
+        )
+
+        content = bar.overlap(line).render_embed()
+
+        self.assertEqual(content.count(currency), 1)
+        self.assertEqual(content.count(formatter), 1)
+        self.assertLess(content.index(currency), content.index(formatter))
+        self.assertLess(
+            content.index(formatter), content.index('"formatter": formatPrice')
+        )
+
+    def test_overlap_loads_shared_dependency_once(self):
+        bar = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [2])
+        first = Line().add_xaxis(["Jan"]).add_yaxis("Mean", [5]).use_echarts_stat()
+        second = Line().add_xaxis(["Jan"]).add_yaxis("Median", [4]).use_echarts_stat()
+
+        content = bar.overlap(first).overlap(second).render_embed()
+
+        self.assertEqual(content.count("echarts.min.js"), 1)
+        self.assertEqual(content.count("ecStat.min.js"), 1)
