@@ -248,6 +248,8 @@ class RectChart(Chart):
                 chart.options.get("legend")[0].get("selected")
             )
         self.options.get("series").extend(chart.options.get("series"))
+        self.js_dependencies.add(*chart.js_dependencies.items)
+        self.js_functions.add(*chart.js_functions.items)
         # to merge colors of chart
         chart_colors = chart.options.get("color")
         if self.options.get("color") is None:
