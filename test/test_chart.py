@@ -250,27 +250,30 @@ class TestChartClass(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertIn("xAxis", content)
 
-    def test_overlap_keeps_formatter_helpers_in_order(self):
-        currency = "const currency = '$';"
-        formatter = "const formatPrice = p => currency + p.value[1];"
-        bar = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [2]).add_js_funcs(currency)
+    def test_overlap_keeps_javascript_local_to_each_chart(self):
+        host_formatter = "const formatPrice = p => '$' + p.value[1];"
+        child_formatter = "const formatPrice = p => p.value[1] + ' USD';"
+        bar = (
+            Bar()
+            .add_xaxis(["Jan"])
+            .add_yaxis("Orders", [2])
+            .add_js_funcs(host_formatter)
+        )
         line = (
             Line()
             .add_xaxis(["Jan"])
             .add_yaxis(
                 "Price", [5], label_opts=opts.LabelOpts(formatter=JsCode("formatPrice"))
             )
-            .add_js_funcs(currency, formatter)
+            .add_js_funcs(child_formatter)
         )
 
         content = bar.overlap(line).render_embed()
 
-        self.assertEqual(content.count(currency), 1)
-        self.assertEqual(content.count(formatter), 1)
-        self.assertLess(content.index(currency), content.index(formatter))
-        self.assertLess(
-            content.index(formatter), content.index('"formatter": formatPrice')
-        )
+        self.assertIn(host_formatter, content)
+        self.assertIn('"formatter": formatPrice', content)
+        self.assertNotIn(child_formatter, content)
+        self.assertIn(child_formatter, line.render_embed())
 
     def test_overlap_loads_shared_dependency_once(self):
         bar = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [2])
