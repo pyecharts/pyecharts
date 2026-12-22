@@ -2,8 +2,9 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from pyecharts.charts import Bar
+from pyecharts.charts import Bar, BMap
 from pyecharts.commons.utils import JsCode
+from pyecharts.datasets import EXTRA
 from pyecharts.options import InitOpts, LabelOpts, RenderOpts
 from pyecharts.globals import CurrentConfig, Locale, ThemeType
 from pyecharts.charts.base import Base, default
@@ -67,6 +68,55 @@ class TestBaseClass(unittest.TestCase):
         content = c.render_embed()
         self.assertIn(
             CurrentConfig.ONLINE_HOST, content, "Embedded JavaScript cannot be closed"
+        )
+
+    @staticmethod
+    def _fake_load_javascript_contents(js):
+        for lib in js.lib:
+            js.javascript_contents[lib] = "/* embedded {} */".format(lib)
+        return js
+
+    def test_render_embed_js_custom_js_host(self):
+        js_host = "https://cdn.example.com/echarts/"
+        c = Bar(
+            init_opts=InitOpts(js_host=js_host),
+            render_opts=RenderOpts(is_embed_js=True),
+        )
+        c.add_xaxis(["A"]).add_yaxis("series", [1])
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            self._fake_load_javascript_contents,
+        ):
+            content = c.render_embed()
+        self.assertIn("/* embedded {}echarts.min.js */".format(js_host), content)
+
+    def test_render_embed_js_bmap(self):
+        c = BMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(baidu_ak="FAKE_AK", center=[120.13, 30.24])
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            self._fake_load_javascript_contents,
+        ):
+            content = c.render_embed()
+        self.assertIn(
+            "/* embedded https://api.map.baidu.com/api?v=2.0&ak=FAKE_AK */", content
+        )
+
+    def test_render_embed_js_registered_asset(self):
+        asset_url = "https://maps.example.com/js/"
+        EXTRA[asset_url] = {"zz_registered_region": ["zz_registered_region", "js"]}
+        try:
+            c = Base(render_opts=RenderOpts(is_embed_js=True))
+            c.js_dependencies.add("zz_registered_region")
+            with patch(
+                "pyecharts.render.display.Javascript.load_javascript_contents",
+                self._fake_load_javascript_contents,
+            ):
+                content = c.render_embed()
+        finally:
+            EXTRA.pop(asset_url, None)
+        self.assertIn(
+            "/* embedded {}zz_registered_region.js */".format(asset_url), content
         )
 
     def test_base_render_options(self):

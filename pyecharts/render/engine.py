@@ -25,6 +25,46 @@ def write_utf8_html_file(file_name: str, html_content: str):
 _SCRIPT_CHARSETS = {"echarts-gl": "utf-8"}
 
 
+def _dependency_links(chart: Any):
+    """
+    Resolve the chart's dependencies into script links, stylesheet links
+    and per-script charsets, the same way for linked and embedded rendering.
+    """
+    js_host = chart.js_host or CurrentConfig.ONLINE_HOST
+    links = []
+    css_links = []
+    script_charsets = {}
+
+    def add_dependency(dep, link, ext):
+        if ext == "css":
+            css_links.append(link)
+        else:
+            links.append(link)
+            if dep in _SCRIPT_CHARSETS:
+                script_charsets[link] = _SCRIPT_CHARSETS[dep]
+
+    for dep in chart.js_dependencies.items:
+        # TODO: if?
+        if dep.startswith("https://api.map.baidu.com"):
+            links.append(dep)
+        if dep.startswith("https://webapi.amap.com"):
+            links.append(dep)
+        if dep.startswith("https://maps.googleapis.com"):
+            links.append(dep)
+        if dep in FILENAMES:
+            f, ext = FILENAMES[dep]
+            _link = "{}{}.{}".format(js_host, f, ext)
+            add_dependency(dep, _link, ext)
+        else:
+            for url, files in EXTRA.items():
+                if dep in files:
+                    f, ext = files[dep]
+                    _link = "{}{}.{}".format(url, f, ext)
+                    add_dependency(dep, _link, ext)
+                    break
+    return links, css_links, script_charsets
+
+
 class RenderEngine:
     def __init__(self, env: Optional[Environment] = None):
         self.env = env or CurrentConfig.GLOBAL_ENV
@@ -33,37 +73,7 @@ class RenderEngine:
     def generate_js_link(chart: Any) -> Any:
         if not chart.js_host:
             chart.js_host = CurrentConfig.ONLINE_HOST
-        links = []
-        css_links = []
-        script_charsets = {}
-
-        def add_dependency(dep, link, ext):
-            if ext == "css":
-                css_links.append(link)
-            else:
-                links.append(link)
-                if dep in _SCRIPT_CHARSETS:
-                    script_charsets[link] = _SCRIPT_CHARSETS[dep]
-
-        for dep in chart.js_dependencies.items:
-            # TODO: if?
-            if dep.startswith("https://api.map.baidu.com"):
-                links.append(dep)
-            if dep.startswith("https://webapi.amap.com"):
-                links.append(dep)
-            if dep.startswith("https://maps.googleapis.com"):
-                links.append(dep)
-            if dep in FILENAMES:
-                f, ext = FILENAMES[dep]
-                _link = "{}{}.{}".format(chart.js_host, f, ext)
-                add_dependency(dep, _link, ext)
-            else:
-                for url, files in EXTRA.items():
-                    if dep in files:
-                        f, ext = files[dep]
-                        _link = "{}{}.{}".format(url, f, ext)
-                        add_dependency(dep, _link, ext)
-                        break
+        links, css_links, script_charsets = _dependency_links(chart)
         chart.dependencies = links
         chart._script_charsets = script_charsets
         if hasattr(chart, "css_libs"):
@@ -142,8 +152,7 @@ def render_notebook(self, notebook_template, lab_template):
 
 
 def load_javascript(chart):
-    scripts = []
-    for dep in chart.js_dependencies.items:
-        f, ext = FILENAMES[dep]
-        scripts.append("{}{}.{}".format(CurrentConfig.ONLINE_HOST, f, ext))
+    # Fetch exactly the scripts the template will look up, so that a custom
+    # js_host, registered map assets and map API URLs are embedded too.
+    scripts, _, _ = _dependency_links(chart)
     return Javascript(lib=scripts)

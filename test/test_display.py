@@ -56,6 +56,23 @@ class TestDisplay(unittest.TestCase):
             pass
 
     @patch("pyecharts.render.display.http.client.HTTPConnection")
+    def test_display_javascript_keeps_query_string(self, mock_http_conn_cls):
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.read.return_value = b"var BMap = {};"
+
+        mock_conn = MagicMock()
+        mock_conn.getresponse.return_value = mock_resp
+        mock_http_conn_cls.return_value = mock_conn
+
+        url = "http://localhost:8080/api?v=2.0&ak=FAKE_AK"
+        obj = Javascript(lib=[url])
+        obj.load_javascript_contents()
+
+        mock_conn.request.assert_called_once_with("GET", "/api?v=2.0&ak=FAKE_AK")
+        self.assertEqual(obj.javascript_contents[url], "var BMap = {};")
+
+    @patch("pyecharts.render.display.http.client.HTTPConnection")
     def test_display_javascript_v3_http(self, mock_http_conn_cls):
         mock_resp = MagicMock()
         mock_resp.status = 200

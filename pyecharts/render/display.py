@@ -75,7 +75,9 @@ class Javascript:
 
             host: str = str(parsed_url.hostname)
             port: int = parsed_url.port
-            path: str = parsed_url.path
+            path: str = parsed_url.path or "/"
+            if parsed_url.query:
+                path = "{}?{}".format(path, parsed_url.query)
             scheme: str = parsed_url.scheme
 
             resp: Optional[http.client.HTTPResponse] = None
