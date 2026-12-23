@@ -59,7 +59,11 @@ class TestBaseClass(unittest.TestCase):
     def test_render_embed_js(self, _):
         c = Base(render_opts=RenderOpts(is_embed_js=True))
         # Embedded JavaScript
-        content = c.render_embed()
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            self._fake_load_echarts_contents,
+        ):
+            content = c.render_embed()
         self.assertNotIn(
             CurrentConfig.ONLINE_HOST, content, "Embedding JavaScript fails"
         )
@@ -69,6 +73,12 @@ class TestBaseClass(unittest.TestCase):
         self.assertIn(
             CurrentConfig.ONLINE_HOST, content, "Embedded JavaScript cannot be closed"
         )
+
+    @staticmethod
+    def _fake_load_echarts_contents(js):
+        for lib in js.lib:
+            js.javascript_contents[lib] = "var echarts = {};"
+        return js
 
     @staticmethod
     def _fake_load_javascript_contents(js):
