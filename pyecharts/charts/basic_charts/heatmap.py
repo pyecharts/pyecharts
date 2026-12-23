@@ -58,7 +58,14 @@ class HeatMap(RectChart):
         encode: types.Union[types.JSFunc, dict, None] = None,
     ):
         self._append_legend(series_name)
-        self.options.get("yAxis")[0].update(data=yaxis_data)
+        axes = self.options["yAxis"]
+        # A Grid may assign a global index before the axes are combined.
+        index = (
+            yaxis_index
+            if isinstance(yaxis_index, int) and 0 <= yaxis_index < len(axes)
+            else 0
+        )
+        axes[index].update(data=yaxis_data)
         self.options.get("series").append(
             {
                 "type": ChartType.HEATMAP,
