@@ -3,7 +3,17 @@ import random
 import unittest
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Bar3D, Grid, Timeline
+from pyecharts.charts import (
+    Bar,
+    Bar3D,
+    Calendar,
+    Geo,
+    Grid,
+    Parallel,
+    Radar,
+    ThemeRiver,
+    Timeline,
+)
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -50,6 +60,74 @@ class TestTimeLine(unittest.TestCase):
         frames = json.loads(timeline.dump_options())["options"]
         self.assertEqual(frames[0]["grid"][0]["left"], "10%")
         self.assertEqual(frames[1]["grid"][0]["left"], "30%")
+
+    def _assert_component_kept_for_each_frame(self, component, first, second):
+        timeline = Timeline().add(first, "first").add(second, "second")
+        options = json.loads(timeline.dump_options_with_quotes())
+        expected = [
+            json.loads(chart.dump_options_with_quotes())[component]
+            for chart in (first, second)
+        ]
+
+        self.assertNotEqual(expected[0], expected[1])
+        self.assertEqual([f.get(component) for f in options["options"]], expected)
+        self.assertIn(component, options["baseOption"])
+
+    def test_timeline_preserves_calendar_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "calendar",
+            *(
+                Calendar().add(
+                    "",
+                    [[f"{year}-01-01", 1]],
+                    calendar_opts=opts.CalendarOpts(range_=year),
+                )
+                for year in ("2025", "2026")
+            ),
+        )
+
+    def test_timeline_preserves_single_axis_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "singleAxis",
+            *(
+                ThemeRiver().add(
+                    ["a"],
+                    [["2026/01/01", 1, "a"]],
+                    singleaxis_opts=opts.SingleAxisOpts(type_="time", pos_top=top),
+                )
+                for top in ("10%", "30%")
+            ),
+        )
+
+    def test_timeline_preserves_radar_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "radar",
+            *(
+                Radar()
+                .add_schema([opts.RadarIndicatorItem(name=name, max_=5)])
+                .add("", [[1]])
+                for name in ("speed", "power")
+            ),
+        )
+
+    def test_timeline_preserves_parallel_for_each_frame(self):
+        charts = [
+            Parallel()
+            .add_schema(
+                [opts.ParallelAxisOpts(dim=0, name=name)],
+                parallel_opts=opts.ParallelOpts(pos_left=left),
+            )
+            .add("", [[1]])
+            for name, left in (("speed", "10%"), ("power", "30%"))
+        ]
+        self._assert_component_kept_for_each_frame("parallelAxis", *charts)
+        self._assert_component_kept_for_each_frame("parallel", *charts)
+
+    def test_timeline_preserves_geo_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "geo",
+            *(Geo().add_schema(maptype=maptype) for maptype in ("china", "world")),
+        )
 
     def test_default_label(self):
         self.assertEqual(
