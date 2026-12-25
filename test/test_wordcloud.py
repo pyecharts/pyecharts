@@ -1,6 +1,14 @@
+import base64
+import os
+import re
+import shutil
+import subprocess
+import tempfile
 import unittest
+import urllib.request
 from unittest.mock import patch
 
+from pyecharts import options as opts
 from pyecharts.charts import WordCloud
 from pyecharts.exceptions import WordCloudMaskImageException
 
@@ -14,6 +22,35 @@ words = [
     ("Planet Fitness", 1868),
     ("Pitch Perfect", 1484),
 ]
+
+# 32x16 PNG: black left half, white right half
+MASK_IMAGE = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAI0lEQVR42mNk"
+    "IBH8//+fJPVMDDQGoxaMWjBqwagFoxZQAwAA8HUDHbdsBdIAAAAASUVORK5CYII="
+)
+
+
+def find_chrome():
+    names = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
+    paths = [shutil.which(name) for name in names]
+    paths.append("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
+    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+        paths.append(
+            os.path.join(
+                os.environ.get(env, ""), "Google/Chrome/Application/chrome.exe"
+            )
+        )
+    return next((path for path in paths if path and os.path.isfile(path)), None)
+
+
+def download(url, attempts=5):
+    for _ in range(attempts):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                return response.read()
+        except OSError:
+            pass
+    return None
 
 
 class TestWordcloudChart(unittest.TestCase):
@@ -56,6 +93,67 @@ class TestWordcloudChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_wordcloud_mask_image_base64(self):
+        data_uri = "data:image/png;base64,iVBORw0KGgo="
+        c = WordCloud().add("", words, mask_image=data_uri)
+        self.assertIn(f".src = '{data_uri}';", c.js_functions.items[0])
+
+    def test_wordcloud_mask_image_first_render_in_browser(self):
+        chrome = find_chrome()
+        if chrome is None:
+            self.skipTest("Chrome is not installed")
+        folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+        # Local copies of the scripts, so that only this download needs the network.
+        for name in ("echarts.min.js", "echarts-wordcloud.min.js"):
+            script = download("https://assets.pyecharts.org/assets/v6/" + name)
+            if script is None:
+                self.skipTest("Cannot download " + name)
+            with open(os.path.join(folder, name), "wb") as f:
+                f.write(script)
+        mask_file = os.path.join(folder, "mask.png")
+        with open(mask_file, "wb") as f:
+            f.write(base64.b64decode(MASK_IMAGE.split(",")[1]))
+
+        names = "Python Go Rust Java Linux API Cloud HTTP TCP UDP Data JSON".split()
+        data = [(name, 60 - i) for i, name in enumerate(names)]
+        for kind, mask_image in (("base64", MASK_IMAGE), ("file", mask_file)):
+            with self.subTest(kind):
+                html = os.path.join(folder, kind + ".html")
+                WordCloud(
+                    init_opts=opts.InitOpts(
+                        width="640px", height="360px", renderer="svg", js_host="./"
+                    )
+                ).add("", data, mask_image=mask_image, word_size_range=[12, 30]).render(
+                    html
+                )
+                dom = subprocess.run(
+                    [
+                        chrome,
+                        "--headless",
+                        "--disable-gpu",
+                        "--no-sandbox",
+                        "--user-data-dir=" + os.path.join(folder, "profile"),
+                        "--virtual-time-budget=8000",
+                        "--dump-dom",
+                        "file:///" + html.replace(os.sep, "/").lstrip("/"),
+                    ],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.DEVNULL,
+                    timeout=60,
+                ).stdout.decode("utf-8")
+                texts = re.findall(r"<text[^>]*>([^<]+)</text>", dom)
+                self.assertEqual(sorted(texts), sorted(names))
+                # Every word is inside the black left half of the mask.
+                for tag in re.findall(r"<text[^>]*>", dom):
+                    x = float(
+                        re.search(r"(?:translate|matrix)\(([^)]*)\)", tag)
+                        .group(1)
+                        .replace(",", " ")
+                        .split()[-2]
+                    )
+                    self.assertLess(x, 320)
 
     @patch("pathlib.Path.is_file", side_effect=OSError("Simulated OS Error"))
     def test_encode_image_to_base64_os_error(self, mock_is_file):
