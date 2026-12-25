@@ -1,3 +1,4 @@
+import ssl
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -35,25 +36,45 @@ class TestDisplay(unittest.TestCase):
         self.assertIn('link.href = "css1";', rendered)
         self.assertIn('link.href = "css2";', rendered)
 
-    def test_display_javascript_v2(self):
-        obj = Javascript(
-            lib=["https://assets.pyecharts.org/assets/v5/echarts.min.js"]
-        )
+    @patch("pyecharts.render.display.http.client.HTTPSConnection")
+    def test_display_javascript_v2(self, mock_https_conn_cls):
+        ok_resp = MagicMock()
+        ok_resp.status = 200
+        ok_resp.read.return_value = b"/* echarts */ var echarts = {};"
+        missing_resp = MagicMock()
+        missing_resp.status = 404
+
+        mock_conn = MagicMock()
+        mock_conn.getresponse.side_effect = [ok_resp, missing_resp]
+        mock_https_conn_cls.return_value = mock_conn
+
+        url = "https://assets.pyecharts.org/assets/v5/echarts.min.js"
+        obj = Javascript(lib=[url])
         obj.load_javascript_contents()
-        self.assertIn(
-            "echarts",
-            obj.javascript_contents[
-                "https://assets.pyecharts.org/assets/v5/echarts.min.js"
-            ],
-        )
+        self.assertIn("echarts", obj.javascript_contents[url])
 
         obj_1 = Javascript(
             lib=["https://assets.pyecharts.org/assets/v4/echarts.min.js"]
         )
-        try:
+        with self.assertRaises(RuntimeError):
             obj_1.load_javascript_contents()
-        except RuntimeError:
-            pass
+
+    @patch("pyecharts.render.display.http.client.HTTPConnection")
+    def test_display_javascript_keeps_query_string(self, mock_http_conn_cls):
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.read.return_value = b"var BMap = {};"
+
+        mock_conn = MagicMock()
+        mock_conn.getresponse.return_value = mock_resp
+        mock_http_conn_cls.return_value = mock_conn
+
+        url = "http://localhost:8080/api?v=2.0&ak=FAKE_AK"
+        obj = Javascript(lib=[url])
+        obj.load_javascript_contents()
+
+        mock_conn.request.assert_called_once_with("GET", "/api?v=2.0&ak=FAKE_AK")
+        self.assertEqual(obj.javascript_contents[url], "var BMap = {};")
 
     @patch("pyecharts.render.display.http.client.HTTPConnection")
     def test_display_javascript_v3_http(self, mock_http_conn_cls):
@@ -73,4 +94,25 @@ class TestDisplay(unittest.TestCase):
         mock_conn.request.assert_called_once_with(
             "GET", "/assets/echarts.min.js"
         )
+        self.assertEqual(obj.javascript_contents[url], "var echarts = {};")
+
+    @patch("pyecharts.render.display.http.client.HTTPSConnection")
+    def test_display_javascript_https_verifies_tls(self, mock_https_conn_cls):
+        mock_resp = MagicMock()
+        mock_resp.status = 200
+        mock_resp.read.return_value = b"var echarts = {};"
+
+        mock_conn = MagicMock()
+        mock_conn.getresponse.return_value = mock_resp
+        mock_https_conn_cls.return_value = mock_conn
+
+        url = "https://example.com/assets/echarts.min.js"
+        obj = Javascript(lib=[url])
+        obj.load_javascript_contents()
+
+        mock_https_conn_cls.assert_called_once()
+        context = mock_https_conn_cls.call_args[1]["context"]
+        self.assertIsInstance(context, ssl.SSLContext)
+        self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+        self.assertTrue(context.check_hostname)
         self.assertEqual(obj.javascript_contents[url], "var echarts = {};")
