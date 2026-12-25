@@ -54,6 +54,9 @@ class WordCloud(Chart):
         return JsCode(f"maskImage_{current_chart_id}")
 
     def _encode_image_to_base64(self, image_or_path: str) -> types.Optional[str]:
+        if image_or_path.startswith("data:image/"):
+            return image_or_path
+
         try:
             # 尝试判断是否为图片路径(base64 长度很长会导致 Pathlib 会异常)
             is_image_file = Path(image_or_path).is_file()

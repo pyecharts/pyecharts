@@ -57,6 +57,11 @@ class TestWordcloudChart(unittest.TestCase):
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
 
+    def test_wordcloud_mask_image_base64(self):
+        data_uri = "data:image/png;base64,iVBORw0KGgo="
+        c = WordCloud().add("", words, mask_image=data_uri)
+        self.assertIn(f".src = '{data_uri}';", c.js_functions.items[0])
+
     @patch("pathlib.Path.is_file", side_effect=OSError("Simulated OS Error"))
     def test_encode_image_to_base64_os_error(self, mock_is_file):
         """
