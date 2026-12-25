@@ -125,6 +125,13 @@ class Timeline(Base):
                 "dataset": chart.options.get("dataset"),
                 "radiusAxis": chart.options.get("radiusAxis"),
                 "angleAxis": chart.options.get("angleAxis"),
+                "polar": chart.options.get("polar"),
+                "radar": chart.options.get("radar"),
+                "geo": chart.options.get("geo"),
+                "parallel": chart.options.get("parallel"),
+                "parallelAxis": chart.options.get("parallelAxis"),
+                "calendar": chart.options.get("calendar"),
+                "singleAxis": chart.options.get("singleAxis"),
                 "xAxis3D": chart.options.get("xAxis3D"),
                 "yAxis3D": chart.options.get("yAxis3D"),
                 "zAxis3D": chart.options.get("zAxis3D"),
@@ -133,6 +140,7 @@ class Timeline(Base):
         )
         self.__check_components(chart)
         self.options.get("baseOption").update(series=chart.options.get("series"))
+        self.__check_frame_components()
         return self
 
     def __check_components(self, chart: Base):
@@ -147,7 +155,6 @@ class Timeline(Base):
             "radar",
             "visualMap",
             "dataZoom",
-            "parallelAxis",
             "legend",
         ]
 
@@ -155,3 +162,41 @@ class Timeline(Base):
             c = chart.options.get(component, None)
             if c is not None:
                 self.options.get("baseOption").update({component: c})
+
+    def __check_frame_components(self):
+        """
+        Show calendar, singleAxis, parallel and parallelAxis in their own frame only.
+
+        ECharts merges the first frame into `baseOption` and each other frame into the
+        one shown before, so these would stay on the screen. Therefore `baseOption`
+        doesn't have them, and `replaceMerge` replaces them when the frame changes.
+        """
+        base = self.options.get("baseOption")
+        # Which of them each frame has, for the parallel axes by name
+        frames = [
+            (
+                frame.get("calendar") is not None,
+                frame.get("singleAxis") is not None,
+                [axis.get("name") for axis in frame.get("parallelAxis") or []],
+            )
+            for frame in self.options.get("options")
+        ]
+        series_counts = {
+            len(frame.get("series") or []) for frame in self.options.get("options")
+        }
+
+        if any(frame != frames[0] for frame in frames):
+            # A series left over from another frame would miss its coordinate system
+            replace = ["calendar", "singleAxis", "parallel", "parallelAxis", "series"]
+        elif any(frames[0]):
+            # Replacing the same parallel axes would clear what the user selected on them
+            replace = ["calendar", "singleAxis"]
+            if len(series_counts) > 1:
+                # A series that the next frame doesn't have would stay as well
+                replace.append("series")
+        else:
+            return
+        base.get("timeline").update(replaceMerge=replace)
+        # Series of the last chart would stay in the first frame, and ECharts can't
+        # create a themeRiver series without its singleAxis
+        base.update(series=[])

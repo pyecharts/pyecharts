@@ -3,7 +3,19 @@ import random
 import unittest
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Bar3D, Grid, Timeline
+from pyecharts.charts import (
+    Bar,
+    Bar3D,
+    Calendar,
+    Geo,
+    Grid,
+    Parallel,
+    Pie,
+    Polar,
+    Radar,
+    ThemeRiver,
+    Timeline,
+)
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -28,6 +40,58 @@ def get_bar_3d_chart(i: int):
     return c
 
 
+def get_calendar_chart(year: str):
+    return Calendar().add(
+        "", [[f"{year}-01-01", 1]], calendar_opts=opts.CalendarOpts(range_=year)
+    )
+
+
+def get_theme_river_chart(pos_top: str = "10%"):
+    return ThemeRiver().add(
+        ["a"],
+        [["2026/01/01", 1, "a"]],
+        singleaxis_opts=opts.SingleAxisOpts(type_="time", pos_top=pos_top),
+    )
+
+
+def get_parallel_chart(axes: str, series_count: int = 1):
+    names = axes.split()
+    c = Parallel().add_schema(
+        [opts.ParallelAxisOpts(dim=i, name=name) for i, name in enumerate(names)]
+    )
+    for i in range(series_count):
+        c.add(f"series {i}", [[1] * len(names)])
+    return c
+
+
+def merge_like_echarts(base: dict, frames: list):
+    """
+    Get the components shown after a timeline was opened at the first of these
+    frames and moved to the others. ECharts merges components of the same type.
+    """
+    names = ["calendar", "singleAxis", "parallel", "parallelAxis", "series"]
+    shown = {name: [] for name in names}
+
+    def merge(option):
+        for name, old in shown.items():
+            new = option.get(name, [])
+            for i, item in enumerate(new if isinstance(new, list) else [new]):
+                if i == len(old):
+                    old.append(item)
+                elif old[i].get("type") == item.get("type"):
+                    old[i] = {**old[i], **item}
+                else:
+                    old[i] = item
+
+    merge(base)
+    merge(frames[0])
+    for frame in frames[1:]:
+        for name in base["timeline"].get("replaceMerge", []):
+            shown[name] = []
+        merge(frame)
+    return shown
+
+
 class TestTimeLine(unittest.TestCase):
     def setUp(self):
         bar0 = (
@@ -50,6 +114,146 @@ class TestTimeLine(unittest.TestCase):
         frames = json.loads(timeline.dump_options())["options"]
         self.assertEqual(frames[0]["grid"][0]["left"], "10%")
         self.assertEqual(frames[1]["grid"][0]["left"], "30%")
+
+    def _assert_component_kept_for_each_frame(
+        self, component, first, second, in_base=True
+    ):
+        timeline = Timeline().add(first, "first").add(second, "second")
+        options = json.loads(timeline.dump_options_with_quotes())
+        expected = [
+            json.loads(chart.dump_options_with_quotes())[component]
+            for chart in (first, second)
+        ]
+
+        self.assertNotEqual(expected[0], expected[1])
+        self.assertEqual([f.get(component) for f in options["options"]], expected)
+        self.assertEqual(component in options["baseOption"], in_base)
+
+    def test_timeline_preserves_calendar_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "calendar",
+            *(get_calendar_chart(year) for year in ("2025", "2026")),
+            in_base=False,
+        )
+
+    def test_timeline_preserves_single_axis_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "singleAxis",
+            *(get_theme_river_chart(pos_top) for pos_top in ("10%", "30%")),
+            in_base=False,
+        )
+
+    def test_timeline_preserves_radar_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "radar",
+            *(
+                Radar()
+                .add_schema([opts.RadarIndicatorItem(name=name, max_=5)])
+                .add("", [[1]])
+                for name in ("speed", "power")
+            ),
+        )
+
+    def test_timeline_preserves_parallel_for_each_frame(self):
+        charts = [
+            Parallel()
+            .add_schema(
+                [opts.ParallelAxisOpts(dim=0, name=name)],
+                parallel_opts=opts.ParallelOpts(pos_left=left),
+            )
+            .add("", [[1]])
+            for name, left in (("speed", "10%"), ("power", "30%"))
+        ]
+        for component in ("parallelAxis", "parallel"):
+            self._assert_component_kept_for_each_frame(
+                component, *charts, in_base=False
+            )
+
+    def test_timeline_preserves_polar_for_each_frame(self):
+        charts = [
+            Polar()
+            .add_schema(
+                angleaxis_opts=opts.AngleAxisOpts(data=[name], type_="category")
+            )
+            .add("", [1], type_="bar", center=[left, "50%"])
+            for name, left in (("speed", "30%"), ("power", "60%"))
+        ]
+        for component in ("polar", "angleAxis"):
+            self._assert_component_kept_for_each_frame(component, *charts)
+
+    def test_timeline_preserves_geo_for_each_frame(self):
+        self._assert_component_kept_for_each_frame(
+            "geo",
+            *(Geo().add_schema(maptype=maptype) for maptype in ("china", "world")),
+        )
+
+    def test_timeline_shows_no_components_of_other_frames(self):
+        timelines = {
+            "3 and 2 axes": [
+                get_parallel_chart("speed power weight"),
+                get_parallel_chart("depth height"),
+            ],
+            "3 axes and 1 axis": [
+                get_parallel_chart("speed power weight"),
+                get_parallel_chart("depth"),
+            ],
+            "calendar and themeRiver": [
+                get_calendar_chart("2025"),
+                get_theme_river_chart(),
+                get_calendar_chart("2026"),
+            ],
+            "fewer series on the same axes": [
+                get_parallel_chart("speed power", series_count=2),
+                get_parallel_chart("speed power"),
+            ],
+            "more series in the last chart": [
+                get_parallel_chart("speed power"),
+                Pie().add("", [("a", 1)]).add("", [("b", 1)]),
+            ],
+            "fewer series in another chart": [
+                get_parallel_chart("speed power", series_count=2),
+                get_theme_river_chart(),
+                Pie().add("", [("a", 1)]),
+            ],
+        }
+        for name, charts in timelines.items():
+            timeline = Timeline()
+            for chart in charts:
+                timeline.add(chart, "")
+            options = json.loads(timeline.dump_options_with_quotes())
+            expected = [
+                merge_like_echarts({}, [json.loads(chart.dump_options_with_quotes())])
+                for chart in charts
+            ]
+
+            back_and_forth = [*range(len(charts)), *reversed(range(len(charts)))]
+            for start in range(len(charts)):
+                for moves in range(len(back_and_forth) + 1):
+                    indexes = [start] + back_and_forth[:moves]
+                    frames = [options["options"][index] for index in indexes]
+                    with self.subTest(timeline=name, indexes=indexes):
+                        self.assertEqual(
+                            merge_like_echarts(options["baseOption"], frames),
+                            expected[indexes[-1]],
+                        )
+
+    def test_timeline_keeps_what_the_user_selected_on_the_same_axes(self):
+        # ECharts would clear a selected area with the parallelAxis it belongs to
+        for series_count in (1, 2):
+            timeline = Timeline()
+            timeline.add(get_parallel_chart("speed power", series_count), "2025")
+            timeline.add(get_parallel_chart("speed power"), "2026")
+            replaced = timeline.options["baseOption"]["timeline"]["replaceMerge"]
+            self.assertNotIn("parallelAxis", replaced)
+
+    def test_timeline_base_option_has_no_theme_river_series(self):
+        # ECharts can't create the series without its singleAxis
+        base = Timeline().add(get_theme_river_chart(), "2026").options["baseOption"]
+        self.assertNotIn("singleAxis", base)
+        self.assertEqual(base["series"], [])
+
+    def test_timeline_replaces_nothing_for_other_charts(self):
+        self.assertNotIn("replaceMerge", self.tl.options["baseOption"]["timeline"])
 
     def test_default_label(self):
         self.assertEqual(
