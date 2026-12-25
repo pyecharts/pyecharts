@@ -202,7 +202,15 @@ class TestTimeLine(unittest.TestCase):
                 get_theme_river_chart(),
                 get_calendar_chart("2026"),
             ],
-            "fewer series": [
+            "fewer series on the same axes": [
+                get_parallel_chart("speed power", series_count=2),
+                get_parallel_chart("speed power"),
+            ],
+            "more series in the last chart": [
+                get_parallel_chart("speed power"),
+                Pie().add("", [("a", 1)]).add("", [("b", 1)]),
+            ],
+            "fewer series in another chart": [
                 get_parallel_chart("speed power", series_count=2),
                 get_theme_river_chart(),
                 Pie().add("", [("a", 1)]),
@@ -231,11 +239,12 @@ class TestTimeLine(unittest.TestCase):
 
     def test_timeline_keeps_what_the_user_selected_on_the_same_axes(self):
         # ECharts would clear a selected area with the parallelAxis it belongs to
-        timeline = Timeline()
-        for year in ("2025", "2026"):
-            timeline.add(get_parallel_chart("speed power"), year)
-        replaced = timeline.options["baseOption"]["timeline"]["replaceMerge"]
-        self.assertNotIn("parallelAxis", replaced)
+        for series_count in (1, 2):
+            timeline = Timeline()
+            timeline.add(get_parallel_chart("speed power", series_count), "2025")
+            timeline.add(get_parallel_chart("speed power"), "2026")
+            replaced = timeline.options["baseOption"]["timeline"]["replaceMerge"]
+            self.assertNotIn("parallelAxis", replaced)
 
     def test_timeline_base_option_has_no_theme_river_series(self):
         # ECharts can't create the series without its singleAxis

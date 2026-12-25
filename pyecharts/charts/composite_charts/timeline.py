@@ -181,10 +181,9 @@ class Timeline(Base):
             )
             for frame in self.options.get("options")
         ]
-
-        if any(frames[-1]):
-            # ECharts can't create a themeRiver series without its singleAxis
-            base.update(series=[])
+        series_counts = {
+            len(frame.get("series") or []) for frame in self.options.get("options")
+        }
 
         if any(frame != frames[0] for frame in frames):
             # A series left over from another frame would miss its coordinate system
@@ -192,6 +191,12 @@ class Timeline(Base):
         elif any(frames[0]):
             # Replacing the same parallel axes would clear what the user selected on them
             replace = ["calendar", "singleAxis"]
+            if len(series_counts) > 1:
+                # A series that the next frame doesn't have would stay as well
+                replace.append("series")
         else:
             return
         base.get("timeline").update(replaceMerge=replace)
+        # Series of the last chart would stay in the first frame, and ECharts can't
+        # create a themeRiver series without its singleAxis
+        base.update(series=[])
