@@ -37,8 +37,6 @@ class Grid(Base):
         if self.options is None:
             self.options = copy.deepcopy(chart.options)
             self.options.update(grid=[], title=[])
-            if self.theme != ThemeType.WHITE:
-                self.options.update(color=[])
 
             # Priority Order: Grid > Other Chart
             self.options.update(backgroundColor=self.bg_color)
@@ -46,37 +44,18 @@ class Grid(Base):
             # 如果是第一个添加的图表，则初始化 dataZoom 和 visualMap 配置
             self.options.update({"dataZoom": None, "visualMap": None})
 
-            if not is_control_axis_index:
-                for s in self.options.get("series"):
-                    s.update(xAxisIndex=self._axis_index, yAxisIndex=self._axis_index)
+            series = self.options["series"]
+        else:
+            # Keep grid indices local without copying the underlying series data.
+            series = [item.copy() for item in chart.options["series"]]
+            self.options["series"].extend(series)
 
-        # visualMap 配置添加
-        visual_map = chart.options.get("visualMap")
-        if visual_map is not None:
-            if self.options.get("visualMap") is None:
-                self.options.update(
-                    visualMap=[visual_map] if not isinstance(visual_map, list)
-                    else visual_map
-                )
-            else:
-                self.options.get("visualMap").extend(
-                    [visual_map] if not isinstance(visual_map, list)
-                    else visual_map
-                )
-
-        # dataZoom 配置添加
-        data_zoom = chart.options.get("dataZoom")
-        if data_zoom is not None:
-            if self.options.get("dataZoom") is None:
-                self.options.update(
-                    dataZoom=[data_zoom] if not isinstance(data_zoom, list)
-                    else data_zoom
-                )
-            else:
-                self.options.get("dataZoom").extend(
-                    [data_zoom] if not isinstance(data_zoom, list)
-                    else data_zoom
-                )
+        for key in ("visualMap", "dataZoom"):
+            value = chart.options.get(key)
+            if value is not None:
+                if self.options[key] is None:
+                    self.options[key] = []
+                self.options[key].extend(value if isinstance(value, list) else [value])
 
         # title 配置添加
         title = chart.options.get("title", opts.TitleOpts().opts)
@@ -87,7 +66,7 @@ class Grid(Base):
         self.options.get("title").extend(title)
 
         if not is_control_axis_index:
-            for s in chart.options.get("series"):
+            for s in series:
                 s.update(xAxisIndex=self._axis_index, yAxisIndex=self._axis_index)
 
         for dep in chart.js_dependencies.items:
@@ -104,24 +83,19 @@ class Grid(Base):
             if grid_index is None:
                 grid_index = self._grow_grid_index
 
-            if self._grow_grid_index == 0:
-                for x in self.options.get("xAxis"):
-                    x.update(gridIndex=grid_index) if x.get("gridIndex") is None else ...
-                for y in self.options.get("yAxis"):
-                    y.update(gridIndex=grid_index) if y.get("gridIndex") is None else ...
-            else:
-                for x in chart.options.get("xAxis"):
-                    x.update(gridIndex=grid_index) if x.get("gridIndex") is None else ...
-                for y in chart.options.get("yAxis"):
-                    y.update(gridIndex=grid_index) if y.get("gridIndex") is None else ...
+            for key in ("xAxis", "yAxis"):
+                if self._axis_index == 0:
+                    axes = self.options[key]
+                else:
+                    axes = [axis.copy() for axis in chart.options[key]]
+                    self.options[key].extend(axes)
+                for axis in axes:
+                    if axis.get("gridIndex") is None:
+                        axis["gridIndex"] = grid_index
             self._grow_grid_index += 1
 
         if self._axis_index > 0:
-            self.options.get("series").extend(chart.options.get("series"))
             self.options.get("legend").extend(chart.options.get("legend"))
-            if isinstance(chart, RectChart):
-                self.options.get("xAxis").extend(chart.options.get("xAxis"))
-                self.options.get("yAxis").extend(chart.options.get("yAxis"))
             if isinstance(chart, Radar):
                 self.options.get("radar").extend(chart.options.get("radar"))
 

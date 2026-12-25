@@ -113,6 +113,45 @@ class TestGridComponent(unittest.TestCase):
         )
         return bar_1
 
+    def test_grid_keeps_indices_local_when_reusing_a_chart(self):
+        bar = self._chart_for_set_grid_index()
+        first = (
+            Grid()
+            .add(self._chart_for_set_grid_index(), opts.GridOpts())
+            .add(bar, opts.GridOpts())
+        )
+        second = Grid().add(bar, opts.GridOpts())
+
+        for name in ("xAxis", "yAxis"):
+            self.assertEqual(first.options["series"][1][name + "Index"], 1)
+            self.assertEqual(second.options[name][0]["gridIndex"], 0)
+            self.assertIsNone(bar.options[name][0]["gridIndex"])
+            self.assertIsNone(bar.options["series"][0][name + "Index"])
+
+    def test_grid_repeated_chart_keeps_each_placement(self):
+        bar = self._chart_for_set_grid_index()
+        grid = Grid()
+        for _ in range(3):
+            grid.add(bar, opts.GridOpts())
+
+        for name in ("xAxis", "yAxis"):
+            self.assertEqual(
+                [axis["gridIndex"] for axis in grid.options[name]], [0, 1, 2]
+            )
+            self.assertEqual(
+                [item[name + "Index"] for item in grid.options["series"]], [0, 1, 2]
+            )
+
+    def test_grid_keeps_own_datazoom_and_visualmap_lists(self):
+        bar = self._chart_for_grid_with_multiple_datazoom_and_visualmap()
+        grid = Grid()
+        for _ in range(3):
+            grid.add(bar, opts.GridOpts())
+
+        for name in ("dataZoom", "visualMap"):
+            self.assertEqual(len(grid.options[name]), 6)
+            self.assertEqual(len(bar.options[name]), 2)
+
     def test_grid_set_grid_index(self):
         bar_1 = self._chart_for_set_grid_index()
         bar_2 = self._chart_for_set_grid_index()
@@ -645,3 +684,31 @@ class TestGridComponent(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertIn("geo", content)
         self.assertEqual(len(grid_chart.options.get("geo")), geo_charts_len)
+
+    @patch("pyecharts.render.engine.write_utf8_html_file")
+    def test_grid_dark_theme_preserves_series_visibility(self, fake_writer):
+        """
+        Issue #2466: Grid 使用非 white 主题时，color 不应被重置为空列表，
+        否则 ECharts 会用空 color 覆盖主题色，导致 series 元素不可见。
+        """
+        line = (
+            Line()
+            .add_xaxis([0, 1, 2, 3, 4, 5])
+            .add_yaxis("value", [0, 1, 2, 3, 4, 5])
+        )
+        grid_chart = Grid(
+            init_opts=opts.InitOpts(theme=ThemeType.DARK)
+        ).add(line, grid_opts=opts.GridOpts(pos_left="10%", pos_right="8%"))
+
+        grid_chart.render()
+        _, content = fake_writer.call_args[0]
+
+        # color 不应为空列表——空列表会覆盖主题色导致 series 不可见
+        grid_color = grid_chart.options.get("color")
+        self.assertNotEqual(
+            grid_color,
+            [],
+            "Grid 使用 DARK 主题时，options['color'] 不应被重置为空列表",
+        )
+        self.assertEqual(grid_chart.theme, ThemeType.DARK)
+        self.assertIn("value", content)

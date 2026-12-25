@@ -32,10 +32,25 @@ class TestPieChart(unittest.TestCase):
             .add("", d)
             .set_series_opts(label_opts=opts.LabelOpts(formatter="{b}: {c}"))
         )
+        self.assertEqual(
+            c.options["legend"][0]["data"], [item.opts["name"] for item in d]
+        )
         c.render()
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_pie_item_legend_preserves_existing_names(self):
+        chart = Pie().add("first", [("B", 1), ("A", 2)])
+        chart.add(
+            "second",
+            [
+                opts.PieItem(name="B", value=3),
+                opts.PieItem(value=4),
+                opts.PieItem(name="C", value=5),
+            ],
+        )
+        self.assertEqual(chart.options["legend"][0]["data"], ["B", "A", "C"])
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_pie_dataset(self, fake_writer):

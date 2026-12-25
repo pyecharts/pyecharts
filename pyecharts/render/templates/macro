@@ -169,8 +169,9 @@
             </script>
         {% endfor %}
     {%- else -%}
+        {% set script_charsets = c._script_charsets | default({}) %}
         {% for dep in c.dependencies %}
-            <script type="text/javascript" src="{{ dep }}"></script>
+            <script type="text/javascript" src="{{ dep }}"{% if dep in script_charsets %} charset="{{ script_charsets[dep] }}"{% endif %}></script>
         {% endfor %}
     {%- endif %}
 {%- endmacro %}
@@ -184,7 +185,7 @@
 {%- macro display_tablinks(chart) -%}
     <div class="tab">
         {% for c in chart %}
-            <button class="tablinks" onclick="showChart(event, '{{ c.chart_id }}')">{{ c.tab_name }}</button>
+            <button class="tablinks" onclick="showChart(event, '{{ c.chart_id }}')">{{ chart._tab_names[loop.index0] }}</button>
         {% endfor %}
     </div>
 {%- endmacro %}

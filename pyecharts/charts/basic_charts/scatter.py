@@ -1,5 +1,3 @@
-import itertools
-
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
@@ -21,17 +19,18 @@ class Scatter(RectChart):
     ) -> types.Optional[types.Sequence]:
         if self.options.get("dataset") is not None:
             return None
-        elif len(self._xaxis_data) == 0:
+        elif len(self._xaxis_data) == 0 or len(y_axis) == 0:
             return y_axis
         elif isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
-        elif isinstance(y_axis[0], types.Sequence):
-            return [
-                list(itertools.chain(list([x]), y))
-                for x, y in zip(self._xaxis_data, y_axis)
-            ]
-        else:
-            return [list(z) for z in zip(self._xaxis_data, y_axis)]
+        return [
+            (
+                [x, *y]
+                if isinstance(y, types.Sequence) and not isinstance(y, str)
+                else [x, y]
+            )
+            for x, y in zip(self._xaxis_data, y_axis)
+        ]
 
     def add_yaxis(
         self,
