@@ -48,6 +48,10 @@ class WordCloud(Chart):
         self.add_js_funcs(
             f"""
         var maskImage_{current_chart_id} = new Image();
+        // The image loads after the first setOption, so lay out the words again.
+        maskImage_{current_chart_id}.onload = function () {{
+            chart_{current_chart_id}.resize();
+        }};
         maskImage_{current_chart_id}.src = '{image_str}';
         """
         )
