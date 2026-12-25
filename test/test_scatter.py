@@ -20,6 +20,23 @@ class TestScatterChart(unittest.TestCase):
         self.assertEqual(series[0]["data"], [])
         self.assertEqual(series[1]["data"], [["A", 1], ["B", 2]])
 
+    def test_scatter_string_yaxis(self):
+        chart = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .add_yaxis("numbers", ["10", "25"])
+            .add_yaxis("categories", ["low", "high"])
+            .add_yaxis("rows", [[1, "x"], [2, "y"]])
+            .add_yaxis("empty_first", ["-", [1, 2]])
+            .add_yaxis("row_first", [[1, 2], "10"])
+        )
+        series = json.loads(chart.dump_options())["series"]
+        self.assertEqual(series[0]["data"], [["A", "10"], ["B", "25"]])
+        self.assertEqual(series[1]["data"], [["A", "low"], ["B", "high"]])
+        self.assertEqual(series[2]["data"], [["A", 1, "x"], ["B", 2, "y"]])
+        self.assertEqual(series[3]["data"], [["A", "-"], ["B", 1, 2]])
+        self.assertEqual(series[4]["data"], [["A", 1, 2], ["B", "10"]])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_scatter_base(self, fake_writer):
         c = (
