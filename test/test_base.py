@@ -1,4 +1,5 @@
 import json
+import sys
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -97,10 +98,40 @@ class TestBaseClass(unittest.TestCase):
                         dump()
 
     def test_dump_options_with_missing_data(self):
-        c = Bar().add_xaxis(["a", "b", "c", "d"])
-        c.add_yaxis("series0", [1, None, float("nan"), pd.NA])
-        data = json.loads(c.dump_options_with_quotes())["series"][0]["data"]
-        self.assertEqual(data, [1, None, None, None])
+        # Missing values are null, no matter which library they come from
+        for missing in (
+            None,
+            float("nan"),
+            pd.NA,
+            np.float32("nan"),
+            np.float64("nan"),
+            np.datetime64("NaT", "s"),
+            np.timedelta64("NaT", "s"),
+        ):
+            with self.subTest(missing=repr(missing)):
+                c = Bar().add_xaxis(["a", "b", "c"])
+                c.add_yaxis("series0", [1, missing, 3])
+                data = json.loads(c.dump_options_with_quotes())["series"][0]["data"]
+                self.assertEqual(data, [1, None, 3])
+
+    def test_dump_options_with_value_named_like_missing_value(self):
+        class NAType:
+            pass
+
+        for value in (NAType(), np.float32(2), np.datetime64("2026-01-01")):
+            with self.subTest(value=repr(value)):
+                c = Bar().add_xaxis(["a", "b", "c"])
+                c.add_yaxis("series0", [1, value, 3])
+                with self.assertRaisesRegex(ValueError, type(value).__name__):
+                    c.dump_options()
+
+    def test_dump_options_without_numpy_and_pandas(self):
+        c = Bar().add_xaxis(["a", "b"]).add_yaxis("series0", [1, range(2)])
+        with patch.dict("sys.modules"):
+            for name in ("numpy", "pandas"):
+                sys.modules.pop(name, None)
+            with self.assertRaisesRegex(ValueError, "builtins.range"):
+                c.dump_options()
 
     def test_dump_options_with_js_code_is_repeatable(self):
         formatter = JsCode("function(p){return p.name + '\\n' + p.value;}")
