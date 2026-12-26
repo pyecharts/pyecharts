@@ -3,13 +3,28 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar3D
+from pyecharts.charts import Bar, Bar3D
 from pyecharts.datasets import FILENAMES, register_files
 from pyecharts.faker import Faker
 from pyecharts.globals import CurrentConfig, NotebookType
 
 
 class TestBar3DChart(unittest.TestCase):
+
+    def test_bar3d_init_opts_as_dict(self):
+        chart = Bar3D(init_opts={"width": "600px", "theme": "dark"})
+        self.assertEqual(chart.width, "600px")
+        self.assertEqual(chart.height, "500px")
+        self.assertEqual(chart.theme, "dark")
+        self.assertEqual(chart.renderer, "canvas")
+
+    def test_bar3d_always_uses_canvas_renderer(self):
+        init_opts = opts.InitOpts(renderer="svg")
+        chart = Bar3D(init_opts=init_opts).add("bars", [[0, 0, 1]])
+        self.assertEqual(chart.renderer, "canvas")
+        self.assertIn("renderer: 'canvas'", chart.render_embed())
+        # The options may be shared with a 2D chart, which can use SVG.
+        self.assertEqual(Bar(init_opts=init_opts).renderer, "svg")
 
     def test_bar3d_external_gl_script_declares_utf8(self):
         chart = Bar3D().add("bars", [[0, 0, 1]])
