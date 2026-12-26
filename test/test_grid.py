@@ -712,3 +712,12 @@ class TestGridComponent(unittest.TestCase):
         )
         self.assertEqual(grid_chart.theme, ThemeType.DARK)
         self.assertIn("value", content)
+
+    def test_grid_init_opts_as_dict(self):
+        grid = Grid(init_opts={"width": "600px", "bg_color": "#eee"}).add(
+            Bar().add_xaxis(["a", "b"]).add_yaxis("bars", [1, 2]),
+            grid_opts=opts.GridOpts(),
+        )
+        self.assertEqual(grid.width, "600px")
+        self.assertEqual(grid.height, "500px")
+        self.assertEqual(grid.get_options()["backgroundColor"], "#eee")

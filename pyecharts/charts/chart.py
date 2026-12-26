@@ -269,8 +269,9 @@ class Chart3D(Chart):
         init_opts: types.Init = opts.InitOpts(),
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
-        init_opts.renderer = RenderType.CANVAS
         super().__init__(init_opts, render_opts)
+        # echarts-gl only works with the canvas renderer
+        self.renderer = RenderType.CANVAS
         self.js_dependencies.add("echarts-gl")
         self._3d_chart_type: Optional[str] = None  # 3d chart type,don't use it directly
 
