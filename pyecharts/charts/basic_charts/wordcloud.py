@@ -75,7 +75,7 @@ class WordCloud(Chart):
         *,
         shape: str = "circle",
         mask_image: types.Optional[str] = None,
-        word_gap: types.Numeric = 20,
+        word_gap: types.Numeric = 8,
         word_size_range: types.Optional[types.Sequence] = None,
         rotate_step: types.Numeric = 45,
         pos_left: types.Optional[str] = None,
