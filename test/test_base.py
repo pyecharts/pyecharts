@@ -1,6 +1,10 @@
+import json
 import unittest
 from datetime import datetime
 from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
 
 from pyecharts.charts import Bar
 from pyecharts.commons.utils import JsCode
@@ -77,6 +81,26 @@ class TestBaseClass(unittest.TestCase):
         mock_time_str = "2022-04-14 14:42:00"
         mock_time = datetime.strptime(mock_time_str, "%Y-%m-%d %H:%M:%S")
         assert default(mock_time) == "2022-04-14T14:42:00"
+
+    def test_dump_options_with_unsupported_data(self):
+        # These values used to become null, which rendered an empty chart
+        for y_axis, type_name in (
+            (list(np.array([1, 2], dtype="int64")), "numpy.int64"),
+            ([np.array([1, 2])], "numpy.ndarray"),
+            (range(2), "builtins.range"),
+            ({"a": 1, "b": 2}.values(), "builtins.dict_values"),
+        ):
+            c = Bar().add_xaxis(["a", "b"]).add_yaxis("series0", y_axis)
+            for dump in (c.dump_options, c.dump_options_with_quotes, c.render_embed):
+                with self.subTest(type_name=type_name, dump=dump.__name__):
+                    with self.assertRaisesRegex(ValueError, type_name):
+                        dump()
+
+    def test_dump_options_with_missing_data(self):
+        c = Bar().add_xaxis(["a", "b", "c", "d"])
+        c.add_yaxis("series0", [1, None, float("nan"), pd.NA])
+        data = json.loads(c.dump_options_with_quotes())["series"][0]["data"]
+        self.assertEqual(data, [1, None, None, None])
 
     def test_dump_options_with_js_code_is_repeatable(self):
         formatter = JsCode("function(p){return p.name + '\\n' + p.value;}")

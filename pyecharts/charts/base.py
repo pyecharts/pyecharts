@@ -152,3 +152,12 @@ def default(o):
             return [utils.remove_key_with_none_value(item) for item in o.opts]
         else:
             return utils.remove_key_with_none_value(o.opts)
+    # The missing value of pandas, there is no value to lose
+    if type(o).__name__ == "NAType":
+        return None
+    raise ValueError(
+        "Can't use data of type '{}.{}' to render chart, convert it to "
+        "a native type such as int, float, str or list first".format(
+            type(o).__module__, type(o).__name__
+        )
+    )
