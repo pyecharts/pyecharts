@@ -23,7 +23,6 @@ class Grid(Base):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
         self.options: types.Optional[dict] = None
         self._axis_index: int = 0
-        self._grow_grid_index: int = 0
         self.bg_color = init_opts.opts.get("bg_color")
 
     def add(
@@ -65,10 +64,6 @@ class Grid(Base):
             title = (title,)
         self.options.get("title").extend(title)
 
-        if not is_control_axis_index:
-            for s in series:
-                s.update(xAxisIndex=self._axis_index, yAxisIndex=self._axis_index)
-
         for dep in chart.js_dependencies.items:
             self.js_dependencies.add(dep)
 
@@ -81,18 +76,24 @@ class Grid(Base):
 
         if isinstance(chart, RectChart):
             if grid_index is None:
-                grid_index = self._grow_grid_index
+                grid_index = self._axis_index
 
             for key in ("xAxis", "yAxis"):
                 if self._axis_index == 0:
                     axes = self.options[key]
+                    offset = 0
                 else:
+                    # Each chart can contribute zero, one or several axes per dimension.
+                    existing = self.options.setdefault(key, [])
+                    offset = len(existing)
                     axes = [axis.copy() for axis in chart.options[key]]
-                    self.options[key].extend(axes)
+                    existing.extend(axes)
+                if not is_control_axis_index:
+                    for item in series:
+                        item[key + "Index"] = offset
                 for axis in axes:
                     if axis.get("gridIndex") is None:
                         axis["gridIndex"] = grid_index
-            self._grow_grid_index += 1
 
         if self._axis_index > 0:
             self.options.get("legend").extend(chart.options.get("legend"))
