@@ -1,6 +1,11 @@
+import json
+import sys
 import unittest
 from datetime import datetime
 from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
 
 from pyecharts.charts import Bar
 from pyecharts.commons.utils import JsCode
@@ -77,6 +82,56 @@ class TestBaseClass(unittest.TestCase):
         mock_time_str = "2022-04-14 14:42:00"
         mock_time = datetime.strptime(mock_time_str, "%Y-%m-%d %H:%M:%S")
         assert default(mock_time) == "2022-04-14T14:42:00"
+
+    def test_dump_options_with_unsupported_data(self):
+        # These values used to become null, which rendered an empty chart
+        for y_axis, type_name in (
+            (list(np.array([1, 2], dtype="int64")), "numpy.int64"),
+            ([np.array([1, 2])], "numpy.ndarray"),
+            (range(2), "builtins.range"),
+            ({"a": 1, "b": 2}.values(), "builtins.dict_values"),
+        ):
+            c = Bar().add_xaxis(["a", "b"]).add_yaxis("series0", y_axis)
+            for dump in (c.dump_options, c.dump_options_with_quotes, c.render_embed):
+                with self.subTest(type_name=type_name, dump=dump.__name__):
+                    with self.assertRaisesRegex(ValueError, type_name):
+                        dump()
+
+    def test_dump_options_with_missing_data(self):
+        # Missing values are null, no matter which library they come from
+        for missing in (
+            None,
+            float("nan"),
+            pd.NA,
+            np.float32("nan"),
+            np.float64("nan"),
+            np.datetime64("NaT", "s"),
+            np.timedelta64("NaT", "s"),
+        ):
+            with self.subTest(missing=repr(missing)):
+                c = Bar().add_xaxis(["a", "b", "c"])
+                c.add_yaxis("series0", [1, missing, 3])
+                data = json.loads(c.dump_options_with_quotes())["series"][0]["data"]
+                self.assertEqual(data, [1, None, 3])
+
+    def test_dump_options_with_value_named_like_missing_value(self):
+        class NAType:
+            pass
+
+        for value in (NAType(), np.float32(2), np.datetime64("2026-01-01")):
+            with self.subTest(value=repr(value)):
+                c = Bar().add_xaxis(["a", "b", "c"])
+                c.add_yaxis("series0", [1, value, 3])
+                with self.assertRaisesRegex(ValueError, type(value).__name__):
+                    c.dump_options()
+
+    def test_dump_options_without_numpy_and_pandas(self):
+        c = Bar().add_xaxis(["a", "b"]).add_yaxis("series0", [1, range(2)])
+        with patch.dict("sys.modules"):
+            for name in ("numpy", "pandas"):
+                sys.modules.pop(name, None)
+            with self.assertRaisesRegex(ValueError, "builtins.range"):
+                c.dump_options()
 
     def test_dump_options_with_js_code_is_repeatable(self):
         formatter = JsCode("function(p){return p.name + '\\n' + p.value;}")

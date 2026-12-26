@@ -1,5 +1,6 @@
 import copy
 import datetime
+import sys
 import uuid
 
 import simplejson as json
@@ -133,6 +134,18 @@ class Base(ChartMixin):
             ] = self.load_javascript().load_javascript_contents()
 
 
+def _is_missing_value(o):
+    """
+    Whether `o` is `pandas.NA` or a NaN or NaT of NumPy, which are rendered as
+    null like None and float("nan"). Both packages are optional: if `o` belongs
+    to one of them, that package has already been imported.
+    """
+    if o is getattr(sys.modules.get("pandas"), "NA", None):
+        return True
+    numpy_scalar = getattr(sys.modules.get("numpy"), "generic", ())
+    return isinstance(o, numpy_scalar) and bool(o != o)
+
+
 def default(o):
     if isinstance(o, (datetime.date, datetime.datetime)):
         return o.isoformat()
@@ -152,3 +165,11 @@ def default(o):
             return [utils.remove_key_with_none_value(item) for item in o.opts]
         else:
             return utils.remove_key_with_none_value(o.opts)
+    if _is_missing_value(o):
+        return None
+    raise ValueError(
+        "Can't use data of type '{}.{}' to render chart, convert it to "
+        "a native type such as int, float, str or list first".format(
+            type(o).__module__, type(o).__name__
+        )
+    )
