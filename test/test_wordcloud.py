@@ -33,6 +33,10 @@ class TestWordcloudChart(unittest.TestCase):
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
 
+    def test_wordcloud_word_gap(self):
+        c = WordCloud().add("", words, word_gap=4)
+        self.assertEqual(c.options.get("series")[0]["gridSize"], 4)
+
     def test_wordcloud_error_url(self):
         try:
             c = WordCloud().add(

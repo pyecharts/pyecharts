@@ -116,7 +116,7 @@ class WordCloud(Chart):
                 "maskImage": mask_image,
                 "rotationRange": [_rmin, _rmax],
                 "rotationStep": rotate_step,
-                "girdSize": word_gap,
+                "gridSize": word_gap,
                 "sizeRange": word_size_range,
                 "data": data,
                 "tooltip": tooltip_opts,
