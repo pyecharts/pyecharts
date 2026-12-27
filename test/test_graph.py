@@ -1,5 +1,5 @@
-import os
 import json
+import os
 import unittest
 from unittest.mock import patch
 
@@ -128,6 +128,32 @@ class TestGraphChart(unittest.TestCase):
         c.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("edgeLabel", content)
+
+    def test_graph_cartesian_axis_indices(self):
+        chart = Graph().add(
+            "graph",
+            nodes=[],
+            links=[],
+            coordinate_system="cartesian2d",
+            xaxis_index=1,
+            yaxis_index=2,
+        )
+        series = json.loads(chart.dump_options())["series"][0]
+        self.assertEqual(series["xAxisIndex"], 1)
+        self.assertEqual(series["yAxisIndex"], 2)
+
+    def test_graph_cartesian_axis_ids(self):
+        chart = Graph().add(
+            "graph",
+            nodes=[],
+            links=[],
+            coordinate_system="cartesian2d",
+            xaxis_id=11,
+            yaxis_id=21,
+        )
+        series = json.loads(chart.dump_options())["series"][0]
+        self.assertEqual(series["xAxisId"], 11)
+        self.assertEqual(series["yAxisId"], 21)
 
     def test_graph_item(self):
         node_name, link_source = "test_node_name", "test_link_source"
