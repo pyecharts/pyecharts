@@ -24,7 +24,6 @@ class Grid(Base):
         self.options: types.Optional[dict] = None
         self._axis_index: int = 0
         self._grow_grid_index: int = 0
-        self.bg_color = init_opts.opts.get("bg_color")
 
     def add(
         self,
