@@ -252,7 +252,7 @@ class RectChart(Chart):
         chart_colors = chart.options.get("color")
         if self.options.get("color") is None:
             if chart_colors:
-                self.options.update(color=chart_colors)
+                self.options.update(color=list(chart_colors))
         else:
             if chart_colors:
                 self.options.get("color").extend(chart_colors)
