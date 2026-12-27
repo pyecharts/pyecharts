@@ -221,12 +221,12 @@ class RectChart(Chart):
         if xaxis is not None:
             if isinstance(xaxis, opts.AxisOpts):
                 xaxis = xaxis.opts
-            xaxis.update(data=xaxis_data)
-            self.options["xAxis"].append(xaxis)
+            # copy, so the same options can be reused for other axes and charts
+            self.options["xAxis"].append({**xaxis, "data": xaxis_data})
         if yaxis is not None:
             if isinstance(yaxis, opts.AxisOpts):
                 yaxis = yaxis.opts
-            self.options["yAxis"].append(yaxis)
+            self.options["yAxis"].append(dict(yaxis))
         return self
 
     def add_xaxis(self, xaxis_data: Sequence):

@@ -213,6 +213,18 @@ class TestChartClass(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertIn("dataset", content)
 
+    def test_chart_extend_axis_reuses_options(self):
+        for to_opts in (lambda o: o, lambda o: o.opts):
+            axis = to_opts(opts.AxisOpts(name="extra"))
+            before = dict(axis if isinstance(axis, dict) else axis.opts)
+            first = Bar().extend_axis(xaxis_data=["a", "b"], xaxis=axis, yaxis=axis)
+            second = Bar().extend_axis(xaxis_data=["c", "d"], xaxis=axis)
+
+            self.assertEqual(first.options["xAxis"][1]["data"], ["a", "b"])
+            self.assertEqual(second.options["xAxis"][1]["data"], ["c", "d"])
+            self.assertNotIn("data", first.options["yAxis"][1])
+            self.assertEqual(axis if isinstance(axis, dict) else axis.opts, before)
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_chart_extend_axis(self, fake_writer):
         v1 = [2.0, 4.9, 7.0, 23.2, 25.6, 76.7, 135.6, 162.2, 32.6, 20.0, 6.4, 3.3]
