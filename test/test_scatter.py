@@ -20,6 +20,35 @@ class TestScatterChart(unittest.TestCase):
         self.assertEqual(series[0]["data"], [])
         self.assertEqual(series[1]["data"], [["A", 1], ["B", 2]])
 
+    def test_scatter_uses_selected_xaxis(self):
+        chart = (
+            Scatter()
+            .add_xaxis([1, 2])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=[10, 20, 30])
+            .add_yaxis("extended", [3, 4, 5], xaxis_index=1)
+            .add_yaxis("default", [6, 7])
+        )
+        series = json.loads(chart.dump_options())["series"]
+        self.assertEqual(series[0]["xAxisIndex"], 1)
+        self.assertEqual(series[0]["data"], [[10, 3], [20, 4], [30, 5]])
+        self.assertEqual(series[1]["data"], [[1, 6], [2, 7]])
+
+    def test_scatter_extended_xaxis_by_id(self):
+        chart = (
+            Scatter()
+            .add_xaxis([1])
+            .extend_axis(xaxis={"id": 7}, xaxis_data=[10, 20])
+            .add_yaxis("points", [[3, "a"], [4, "b"]], xaxis_id=7)
+        )
+        series = json.loads(chart.dump_options())["series"][0]
+        self.assertEqual(series["data"], [[10, 3, "a"], [20, 4, "b"]])
+
+    def test_scatter_external_xaxis_index(self):
+        chart = Scatter().add_xaxis([10, 20]).add_yaxis("grid", [3, 4], xaxis_index=2)
+        series = json.loads(chart.dump_options())["series"][0]
+        self.assertEqual(series["xAxisIndex"], 2)
+        self.assertEqual(series["data"], [[10, 3], [20, 4]])
+
     def test_scatter_string_yaxis(self):
         chart = (
             Scatter()

@@ -15,13 +15,28 @@ class Scatter(RectChart):
     """
 
     def _parse_data(
-        self, y_axis: types.Sequence[types.Union[opts.ScatterItem, dict]]
+        self,
+        y_axis: types.Sequence[types.Union[opts.ScatterItem, dict]],
+        xaxis_index: types.Optional[types.Numeric] = None,
+        xaxis_id: types.Optional[types.Numeric] = None,
     ) -> types.Optional[types.Sequence]:
         if self.options.get("dataset") is not None:
             return None
-        elif len(self._xaxis_data) == 0 or len(y_axis) == 0:
+        if len(y_axis) == 0 or isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
-        elif isinstance(y_axis[0], (opts.ScatterItem, dict)):
+
+        # Grid may refer to an axis outside this chart. Keep the local data then.
+        x_axis = getattr(self, "_xaxis_data", [])
+        axes = self.options["xAxis"]
+        if xaxis_index is None and xaxis_id is not None:
+            xaxis_index = next(
+                (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id), None
+            )
+        if isinstance(xaxis_index, int) and 0 <= xaxis_index < len(axes):
+            data = axes[xaxis_index].get("data")
+            if data is not None:
+                x_axis = data
+        if len(x_axis) == 0:
             return y_axis
         return [
             (
@@ -29,7 +44,7 @@ class Scatter(RectChart):
                 if isinstance(y, types.Sequence) and not isinstance(y, str)
                 else [x, y]
             )
-            for x, y in zip(self._xaxis_data, y_axis)
+            for x, y in zip(x_axis, y_axis)
         ]
 
     def add_yaxis(
@@ -72,7 +87,7 @@ class Scatter(RectChart):
         self._append_color(color)
         self._append_legend(series_name)
 
-        data = self._parse_data(y_axis=y_axis)
+        data = self._parse_data(y_axis, xaxis_index, xaxis_id)
 
         self.options.get("series").append(
             {
