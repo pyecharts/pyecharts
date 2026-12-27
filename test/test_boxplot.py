@@ -7,6 +7,24 @@ from pyecharts.charts import Boxplot
 
 class TestBoxplotChart(unittest.TestCase):
 
+    def test_prepare_data_keeps_missing_groups_aligned(self):
+        for missing in (None, [], [None], [1, None, 3]):
+            with self.subTest(missing=missing):
+                self.assertEqual(
+                    Boxplot.prepare_data([missing, [1, 2, 3]]),
+                    [[], [1, 1, 2, 3, 3]],
+                )
+
+    def test_prepare_data_short_samples(self):
+        self.assertEqual(
+            Boxplot.prepare_data([[7], [8, 2], [2, 7, 4, 6]]),
+            [
+                [7, 7, 7, 7, 7],
+                [2, 2, 5, 8, 8],
+                [2, 2.5, 5, 6.75, 7],
+            ],
+        )
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_boxplot_base(self, fake_writer):
         v1 = [
