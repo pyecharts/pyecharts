@@ -67,8 +67,8 @@ class Funnel(Chart):
             for a, _ in data_pair:
                 self._append_legend(a)
 
-        _dset = set(self.options.get("legend")[0].get("data"))
-        self.options.get("legend")[0].update(data=list(_dset))
+        legend = self.options.get("legend")[0]
+        legend["data"] = list(dict.fromkeys(legend["data"]))
 
         self.options.get("series").append(
             {

@@ -61,7 +61,7 @@ class Pie(Chart):
                 data=[d[0] for d in self.options.get("dataset")[0].get("source")][1:]
             )
         else:
-            if isinstance(data_pair[0], opts.PieItem):
+            if len(data_pair) > 0 and isinstance(data_pair[0], opts.PieItem):
                 data = data_pair
                 names = [item.opts.get("name") for item in data_pair]
             else:

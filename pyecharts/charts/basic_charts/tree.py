@@ -21,16 +21,26 @@ class Tree(Chart):
         :param data: 节点数据
         :param interval: 指定间隔
         """
-        if interval <= 0:
+        if interval <= 0 or not data:
             return data
-        if data and isinstance(data, list):
-            for d in data:
-                children = d.get("children", None)
-                if children and interval > 0:
-                    for index, value in enumerate(children):
-                        if index % interval == 0:
-                            value.update(collapsed="false")
-            return data
+
+        def with_options(node, **options):
+            if isinstance(node, opts.TreeItem):
+                node = node.opts
+            return dict(node, **options)
+
+        result = []
+        for root in data:
+            children = root.get("children")
+            if children:
+                # Copy only the nodes changed by this series.
+                children = [
+                    with_options(child, collapsed=True) if i % interval == 0 else child
+                    for i, child in enumerate(children)
+                ]
+                root = with_options(root, children=children)
+            result.append(root)
+        return result
 
     def add(
         self,
