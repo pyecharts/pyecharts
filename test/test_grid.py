@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Grid, Line, Radar, Geo, Map
+from pyecharts.charts import Bar, Grid, Line, Radar, Geo, Map, Pie
 from pyecharts.globals import ThemeType, ChartType
 from pyecharts.faker import Faker
 
@@ -219,6 +219,37 @@ class TestGridComponent(unittest.TestCase):
         expected_idx = (0, 1, 2)
         for idx, series in enumerate(gc.options.get("xAxis")):
             self.assertEqual(series.get("gridIndex"), expected_idx[idx])
+
+    def test_grid_auto_indices_after_extended_axes(self):
+        for axis, expected in (("xaxis", (2, 1)), ("yaxis", (1, 2))):
+            with self.subTest(axis=axis):
+                first = self._chart_for_set_grid_index().extend_axis(
+                    **{axis: opts.AxisOpts()}
+                )
+                second = self._chart_for_set_grid_index()
+                grid = (
+                    Grid()
+                    .add(first, opts.GridOpts(), is_control_axis_index=True)
+                    .add(second, opts.GridOpts())
+                )
+                series = grid.options["series"][-1]
+                self.assertEqual((series["xAxisIndex"], series["yAxisIndex"]), expected)
+
+    def test_grid_auto_indices_with_pie(self):
+        bar = self._chart_for_set_grid_index()
+        pie = Pie().add("share", [("A", 1), ("B", 2)])
+        for charts in ((pie, bar), (bar, pie, bar)):
+            with self.subTest(count=len(charts)):
+                grid = Grid()
+                for chart in charts:
+                    grid.add(chart, opts.GridOpts())
+                series = grid.options["series"][-1]
+                for key in ("xAxis", "yAxis"):
+                    index = series[key + "Index"]
+                    self.assertEqual(index, len(charts) - 2)
+                    self.assertEqual(
+                        grid.options[key][index]["gridIndex"], len(charts) - 1
+                    )
 
     def test_grid_control_axis_index(self):
         bar = self._chart_for_grid()
