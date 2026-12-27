@@ -40,6 +40,11 @@ class TestPieChart(unittest.TestCase):
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
 
+    def test_pie_empty_data_pair(self):
+        chart = Pie().add("empty", [])
+        self.assertEqual(chart.options["series"][0]["data"], [])
+        self.assertEqual(chart.options["legend"][0]["data"], [])
+
     def test_pie_item_legend_preserves_existing_names(self):
         chart = Pie().add("first", [("B", 1), ("A", 2)])
         chart.add(
