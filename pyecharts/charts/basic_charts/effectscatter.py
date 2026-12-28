@@ -64,16 +64,14 @@ class EffectScatter(RectChart):
         self._append_color(color)
         self._append_legend(series_name)
 
+        x_axis = getattr(self, "_xaxis_data", [])
+        first_item = y_axis[0] if len(y_axis) > 0 else None
+        has_full_rows = isinstance(first_item, (list, tuple)) and len(first_item) >= 2
         if len(y_axis) == 0 or all(
             isinstance(d, (opts.EffectScatterItem, dict)) for d in y_axis
         ):
             y_axis = y_axis
-        elif not (
-            len(getattr(self, "_xaxis_data", [])) == 0
-            and isinstance(y_axis[0], (list, tuple))
-            and len(y_axis[0]) >= 2
-        ):
-            x_axis = getattr(self, "_xaxis_data", [])
+        elif not (len(x_axis) == 0 and has_full_rows):
             axes = self.options.get("xAxis") or []
             resolved_xaxis_index = xaxis_index
             if resolved_xaxis_index is None and xaxis_id is not None:
