@@ -30,6 +30,61 @@ class TestHeatmapChart(unittest.TestCase):
             self.assertEqual(options["yAxis"][2]["data"], ["dog"])
             self.assertEqual(heat.dump_options(), original)
 
+    def test_grid_preserves_edited_heatmap_labels(self):
+        for replace in (False, True):
+            bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+            heat = HeatMap().add_xaxis(["Mon"]).add_yaxis(
+                "A", ["cat"], [[0, 0, 1]], xaxis_index=1, yaxis_index=1
+            )
+            axis = heat.options["yAxis"][0]
+            if replace:
+                axis["data"] = ["edited"]
+            else:
+                axis["data"][0] = "edited"
+            grid = Grid().add(bar, opts.GridOpts()).add(
+                heat, opts.GridOpts(), is_control_axis_index=True
+            )
+            self.assertEqual(grid.options["yAxis"][1]["data"], ["edited"])
+
+    def test_grid_edits_stay_on_the_selected_axis(self):
+        bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+        heat = (
+            HeatMap()
+            .add_xaxis(["Mon"])
+            .extend_axis(yaxis={"type": "category"})
+            .add_yaxis("B", ["dog"], [[0, 0, 2]], xaxis_index=1, yaxis_index=2)
+            .add_yaxis("A", ["cat"], [[0, 0, 1]], xaxis_index=1, yaxis_index=1)
+        )
+        heat.options["yAxis"][1]["data"][0] = "edited"
+        grid = Grid().add(bar, opts.GridOpts()).add(
+            heat, opts.GridOpts(), is_control_axis_index=True
+        )
+        self.assertEqual(grid.options["yAxis"][1]["data"], ["cat"])
+        self.assertEqual(grid.options["yAxis"][2]["data"], ["edited"])
+
+    def test_grid_uses_final_heatmap_series_axes(self):
+        for by_id in (False, True):
+            bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+            heat = (
+                HeatMap()
+                .add_xaxis(["Mon"])
+                .extend_axis(yaxis={"id": "right", "type": "category"})
+                .add_yaxis("A", ["cat"], [[0, 0, 1]], yaxis_index=1)
+                .add_yaxis("B", ["dog"], [[0, 0, 2]], yaxis_index=2)
+            )
+            first, second = heat.options["series"]
+            first.update(xAxisIndex=1, yAxisIndex=2)
+            second.update(xAxisIndex=1, yAxisIndex=1)
+            if by_id:
+                first.update(yAxisIndex=None, yAxisId="right")
+            heat.options["series"].reverse()
+            grid = Grid().add(bar, opts.GridOpts()).add(
+                heat, opts.GridOpts(), is_control_axis_index=True
+            )
+            axes = grid.options["yAxis"]
+            self.assertEqual(axes[1]["data"], ["dog"])
+            self.assertEqual(axes[2]["data"], ["cat"])
+
     def test_grid_preserves_unselected_heatmap_axis(self):
         bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
         heat = (
