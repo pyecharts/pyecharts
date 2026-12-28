@@ -19,7 +19,31 @@ class HeatMap(RectChart):
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
+        self._yaxis_bindings = []
+        self._original_yaxis_data = {}
         self.set_global_opts(visualmap_opts=opts.VisualMapOpts(orient="horizontal"))
+
+    @staticmethod
+    def _local_yaxis_index(axes, index, axis_id, offset=0):
+        if axis_id is not None:
+            for pos, axis in enumerate(axes):
+                if axis.get("id") == axis_id:
+                    return pos
+        elif isinstance(index, int) and offset <= index < offset + len(axes):
+            return index - offset
+        return 0 if offset == 0 else None
+
+    def _bind_grid_yaxes(self, axes, offset):
+        # Undo standalone assignments on the copies before resolving global indices.
+        for pos, original in self._original_yaxis_data.items():
+            if "data" in original:
+                axes[pos]["data"] = original["data"]
+            else:
+                axes[pos].pop("data", None)
+        for index, axis_id, data in self._yaxis_bindings:
+            pos = self._local_yaxis_index(axes, index, axis_id, offset)
+            if pos is not None:
+                axes[pos]["data"] = data
 
     def add_yaxis(
         self,
@@ -58,14 +82,15 @@ class HeatMap(RectChart):
         encode: types.Union[types.JSFunc, dict, None] = None,
     ):
         self._append_legend(series_name)
+        # Grid can resolve global axis indices only after earlier charts are added.
         axes = self.options["yAxis"]
-        # A Grid may assign a global index before the axes are combined.
-        index = (
-            yaxis_index
-            if isinstance(yaxis_index, int) and 0 <= yaxis_index < len(axes)
-            else 0
-        )
-        axes[index].update(data=yaxis_data)
+        pos = self._local_yaxis_index(axes, yaxis_index, yaxis_id)
+        if pos not in self._original_yaxis_data:
+            self._original_yaxis_data[pos] = (
+                {"data": axes[pos]["data"]} if "data" in axes[pos] else {}
+            )
+        self._yaxis_bindings.append((yaxis_index, yaxis_id, yaxis_data))
+        axes[pos]["data"] = yaxis_data
         self.options.get("series").append(
             {
                 "type": ChartType.HEATMAP,

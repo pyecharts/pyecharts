@@ -1,13 +1,62 @@
+import json
 import random
 import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import HeatMap
+from pyecharts.charts import Bar, Grid, HeatMap
 from pyecharts.faker import Faker
 
 
 class TestHeatmapChart(unittest.TestCase):
+    def test_heatmap_grid_after_bar_uses_global_y_axes(self):
+        bar = Bar().add_xaxis(["P", "Q"]).add_yaxis("bar", [1, 2])
+        for order in ("AB", "BA"):
+            heat = HeatMap().add_xaxis(["Mon", "Tue"]).extend_axis(
+                yaxis={"type": "category", "position": "right", "data": ["dog"]}
+            )
+            for name in order:
+                index, label = {"A": (1, "cat"), "B": (2, "dog")}[name]
+                heat.add_yaxis(
+                    name, [label], [[0, 0, 1], [1, 0, 2]],
+                    xaxis_index=1, yaxis_index=index,
+                )
+            original = heat.dump_options()
+            grid = Grid().add(bar, opts.GridOpts()).add(
+                heat, opts.GridOpts(), is_control_axis_index=True
+            )
+            options = json.loads(grid.dump_options())
+            self.assertEqual(options["yAxis"][1]["data"], ["cat"])
+            self.assertEqual(options["yAxis"][2]["data"], ["dog"])
+            self.assertEqual(heat.dump_options(), original)
+
+    def test_grid_preserves_unselected_heatmap_axis(self):
+        bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+        heat = (
+            HeatMap()
+            .add_xaxis(["Mon"])
+            .extend_axis(yaxis={"type": "category", "data": ["dog"]})
+            .add_yaxis("A", ["cat"], [[0, 0, 1]], xaxis_index=1, yaxis_index=1)
+        )
+        grid = Grid().add(bar, opts.GridOpts()).add(
+            heat, opts.GridOpts(), is_control_axis_index=True
+        )
+        axes = json.loads(grid.dump_options())["yAxis"]
+        self.assertEqual(axes[1]["data"], ["cat"])
+        self.assertEqual(axes[2]["data"], ["dog"])
+
+    def test_heatmap_selects_extended_axis_by_id(self):
+        heat = (
+            HeatMap()
+            .add_xaxis(["Mon"])
+            .extend_axis(yaxis={"type": "category", "id": "right"})
+            .add_yaxis("A", ["cat"], [[0, 0, 1]])
+            .add_yaxis("B", ["dog"], [[0, 0, 2]], yaxis_id="right")
+        )
+        axes = json.loads(heat.dump_options())["yAxis"]
+        self.assertEqual(axes[0]["data"], ["cat"])
+        self.assertEqual(axes[1]["data"], ["dog"])
+
     def test_heatmap_grid_index_uses_local_axis(self):
         chart = HeatMap().add_xaxis(["Mon"]).add_yaxis(
             "A", ["cat"], [[0, 0, 1]], yaxis_index=2
