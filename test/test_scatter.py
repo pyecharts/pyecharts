@@ -117,6 +117,70 @@ class TestScatterChart(unittest.TestCase):
         )
         self.assertEqual(grid.options["series"][1]["data"], [["X", 3], ["Y", 4]])
 
+    def test_scatter_overlap_in_grid_uses_host_axis(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("first", [1, 2])
+        host = (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top"},
+                xaxis_data=["X", "Y", "Z"],
+            )
+            .add_yaxis("host", [2, 4], xaxis_index=1, yaxis_index=1)
+        )
+        child = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y", "Z"])
+            .add_yaxis("overlapped", [3, 4], xaxis_index=1, yaxis_index=1)
+        )
+        standalone = child.dump_options()
+        host.overlap(child)
+        overlapped = host.dump_options()
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="65%"))
+            .add(host, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["data"], [2, 4])
+        expected = json.loads(standalone)["series"][0]
+        expected["data"] = [["A", 3], ["B", 4]]
+        self.assertEqual(series[2], expected)
+        self.assertEqual(host.dump_options(), overlapped)
+        self.assertEqual(child.dump_options(), standalone)
+
+    def test_scatter_overlap_keeps_original_values_when_reordered(self):
+        host = Bar().add_xaxis(["A", "B"]).add_yaxis("bar", [1, 2])
+        child = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X"])
+            .add_yaxis("same", [3, 4], xaxis_index=1)
+            .add_yaxis("same", [5, 6], xaxis_index=1)
+        )
+        host.overlap(child)
+        host.options["series"].reverse()
+        grid = Grid().add(host, opts.GridOpts())
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[0]["data"], [["A", 5], ["B", 6]])
+        self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(series[2]["data"], [1, 2])
+        self.assertEqual(child.options["series"][0]["data"], [["X", 3]])
+
+    def test_scatter_overlap_uses_axis_defined_only_on_host(self):
+        host = (
+            Bar()
+            .add_xaxis(["A"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y"])
+            .add_yaxis("bar", [1])
+        )
+        child = Scatter().add_xaxis(["A"]).add_yaxis("points", [3, 4], xaxis_index=1)
+        host.overlap(child)
+        grid = Grid().add(host, opts.GridOpts(), is_control_axis_index=True)
+        self.assertEqual(grid.options["series"][1]["data"], [["X", 3], ["Y", 4]])
+        self.assertEqual(child.options["series"][0]["data"], [["A", 3]])
+
     def test_scatter_string_yaxis(self):
         chart = (
             Scatter()

@@ -5,7 +5,7 @@ from ... import options as opts
 from ... import types
 from ...globals import ThemeType
 from ..basic_charts.radar import Radar
-from ..basic_charts.scatter import Scatter
+from ..basic_charts.scatter import _IndexedScatterData
 from ..chart import Base, Chart, RectChart
 
 
@@ -70,10 +70,6 @@ class Grid(Base):
             for s in series:
                 s.update(xAxisIndex=self._axis_index, yAxisIndex=self._axis_index)
 
-        if isinstance(chart, Scatter):
-            x_offset = len(self.options["xAxis"]) if self._axis_index else 0
-            chart._map_grid_xaxes(series, x_offset)
-
         for dep in chart.js_dependencies.items:
             self.js_dependencies.add(dep)
 
@@ -97,6 +93,14 @@ class Grid(Base):
                 for axis in axes:
                     if axis.get("gridIndex") is None:
                         axis["gridIndex"] = grid_index
+
+            # Resolve the final global index against the assembled Grid axes.
+            # A scatter series may have been overlapped onto another chart.
+            x_axes = self.options["xAxis"]
+            for item in series:
+                data = item.get("data")
+                if isinstance(data, _IndexedScatterData):
+                    item["data"] = data.for_grid(x_axes, item.get("xAxisIndex"))
             self._grow_grid_index += 1
 
         if self._axis_index > 0:

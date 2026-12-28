@@ -4,6 +4,35 @@ from ...charts.chart import RectChart
 from ...globals import ChartType
 
 
+def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
+    if len(x_axis) == 0:
+        return y_axis
+    return [
+        (
+            [x, *y]
+            if isinstance(y, types.Sequence) and not isinstance(y, str)
+            else [x, y]
+        )
+        for x, y in zip(x_axis, y_axis)
+    ]
+
+
+class _IndexedScatterData(list):
+    """Keep untruncated Y values with the series across overlap and Grid copies."""
+
+    def __init__(self, x_axis: types.Sequence, y_axis: types.Sequence):
+        super().__init__(_pair_data(x_axis, y_axis))
+        # Attributes are not part of the list serialized to ECharts.
+        self._y_axis = list(y_axis)
+
+    def for_grid(self, axes: list, index: int) -> types.Sequence:
+        if isinstance(index, int) and 0 <= index < len(axes):
+            values = axes[index].get("data")
+            if values is not None:
+                return _pair_data(values, self._y_axis)
+        return self
+
+
 class Scatter(RectChart):
     """
     <<< Scatter >>>
@@ -13,21 +42,6 @@ class Scatter(RectChart):
     multiple dimensions, it can be represented by color, and the
     visualmap component can be used.
     """
-
-    def __init__(
-        self,
-        init_opts: types.Init = opts.InitOpts(),
-        render_opts: types.RenderInit = opts.RenderOpts(),
-    ):
-        super().__init__(init_opts=init_opts, render_opts=render_opts)
-        self._indexed_y_data: dict = {}
-
-    def _map_grid_xaxes(self, series: list, x_offset: int) -> None:
-        # Grid indices refer to the combined axes, even when the same index
-        # also exists on the standalone chart. Only update the Grid copies.
-        for i, values in self._indexed_y_data.items():
-            local_index = series[i]["xAxisIndex"] - x_offset
-            series[i]["data"] = self._parse_data(values, local_index)
 
     def _parse_data(
         self,
@@ -43,6 +57,7 @@ class Scatter(RectChart):
         # Fall back to the chart's own data for an external axis.
         x_axis = getattr(self, "_xaxis_data", [])
         axes = self.options["xAxis"]
+        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
         if xaxis_index is None and xaxis_id is not None:
             xaxis_index = next(
                 (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id), None
@@ -51,16 +66,9 @@ class Scatter(RectChart):
             data = axes[xaxis_index].get("data")
             if data is not None:
                 x_axis = data
-        if len(x_axis) == 0:
-            return y_axis
-        return [
-            (
-                [x, *y]
-                if isinstance(y, types.Sequence) and not isinstance(y, str)
-                else [x, y]
-            )
-            for x, y in zip(x_axis, y_axis)
-        ]
+        if indexed and (len(x_axis) > 0 or len(axes) > 1):
+            return _IndexedScatterData(x_axis, y_axis)
+        return _pair_data(x_axis, y_axis)
 
     def add_yaxis(
         self,
@@ -103,11 +111,6 @@ class Scatter(RectChart):
         self._append_legend(series_name)
 
         data = self._parse_data(y_axis, xaxis_index, xaxis_id)
-        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
-        if indexed and data is not None and len(self.options["xAxis"]) > 1:
-            # Pairing with a shorter local axis can truncate the original values
-            # before we know where this chart will be placed in a Grid.
-            self._indexed_y_data[len(self.options["series"])] = list(y_axis)
 
         self.options.get("series").append(
             {
