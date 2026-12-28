@@ -55,10 +55,28 @@ class EffectScatter(RectChart):
         self._append_color(color)
         self._append_legend(series_name)
 
-        if all([isinstance(d, opts.EffectScatterItem) for d in y_axis]):
+        if len(y_axis) == 0 or all(
+            isinstance(d, (opts.EffectScatterItem, dict)) for d in y_axis
+        ):
             y_axis = y_axis
         else:
-            y_axis = [list(z) for z in zip(self._xaxis_data, y_axis)]
+            x_axis = getattr(self, "_xaxis_data", [])
+            axes = self.options.get("xAxis") or []
+            resolved_xaxis_index = xaxis_index
+            if resolved_xaxis_index is None and xaxis_id is not None:
+                resolved_xaxis_index = next(
+                    (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id),
+                    None,
+                )
+            if isinstance(resolved_xaxis_index, int) and not isinstance(
+                resolved_xaxis_index, bool
+            ):
+                if 0 <= resolved_xaxis_index < len(axes):
+                    data = axes[resolved_xaxis_index].get("data")
+                    if data is not None:
+                        x_axis = data
+            if len(x_axis) > 0:
+                y_axis = [list(z) for z in zip(x_axis, y_axis)]
 
         self.options.get("series").append(
             {
