@@ -6,6 +6,7 @@ from ... import types
 from ...globals import ThemeType
 from ..basic_charts.heatmap import HeatMap
 from ..basic_charts.radar import Radar
+from ..basic_charts.scatter import _IndexedScatterData
 from ..chart import Base, Chart, RectChart
 
 
@@ -25,7 +26,6 @@ class Grid(Base):
         self.options: types.Optional[dict] = None
         self._axis_index: int = 0
         self._grow_grid_index: int = 0
-        self.bg_color = init_opts.opts.get("bg_color")
 
     def add(
         self,
@@ -97,6 +97,14 @@ class Grid(Base):
                     offset = len(self.options[key]) - len(axes)
                     if offset and isinstance(chart, HeatMap):
                         chart._bind_grid_yaxes(axes, offset)
+
+            # Resolve the final global index against the assembled Grid axes.
+            # A scatter series may have been overlapped onto another chart.
+            x_axes = self.options["xAxis"]
+            for item in series:
+                data = item.get("data")
+                if isinstance(data, _IndexedScatterData):
+                    item["data"] = data.for_grid(x_axes, item.get("xAxisIndex"))
             self._grow_grid_index += 1
 
         if self._axis_index > 0:
