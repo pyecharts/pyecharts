@@ -3,6 +3,7 @@ from copy import deepcopy
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import JsCode
 from ...globals import ChartType
 
 
@@ -27,6 +28,8 @@ def _same_data(left, right) -> bool:
         return len(left) == len(right) and all(map(_same_data, left, right))
     if type(left) is not type(right):
         return False
+    if isinstance(left, JsCode):
+        return left.js_code == right.js_code
     if isinstance(left, dict):
         return left.keys() == right.keys() and all(
             _same_data(left[key], right[key]) for key in left

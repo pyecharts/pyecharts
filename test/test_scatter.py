@@ -77,6 +77,26 @@ class TestScatterChart(unittest.TestCase):
         self.assertEqual(automatic.options["series"][0]["data"], [["A", 3], ["B", 4]])
         self.assertEqual(scatter.dump_options(), standalone)
 
+    def test_scatter_grid_pairs_multidimensional_js_code(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("first", [1, 2])
+        scatter = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top"}, xaxis_data=["X", "Y"]
+            )
+            .add_yaxis(
+                "points", [[3, JsCode("42")], [4, 43]], xaxis_index=1, yaxis_index=1
+            )
+        )
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="65%"))
+            .add(scatter, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["data"], [["A", 3, 42], ["B", 4, 43]])
+
     def test_scatter_grid_counts_all_preceding_xaxes(self):
         first = (
             Bar()
