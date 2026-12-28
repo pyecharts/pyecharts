@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import Bar, EffectScatter, Grid
+from pyecharts.charts.basic_charts import scatter as scatter_mod
+from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
 
@@ -472,3 +474,49 @@ class TestEffectScatterChart(unittest.TestCase):
                 )
                 host.options["series"][1]["data"][0][1] = 99
                 self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_compatible_x_labels_fast_path_and_exact_types(self):
+        host = (
+            Bar()
+            .add_xaxis(["P", "Q"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=[True, 1.0])
+            .add_yaxis("host", [1, 2])
+        )
+        child = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=[1, 2])
+            .add_yaxis("points", [10, 20], xaxis_index=1)
+        )
+        indexed = child.options["series"][0]["data"]
+        with patch.object(
+            scatter_mod, "_same_data", wraps=scatter_mod._same_data
+        ) as same_spy:
+            self.assertTrue(indexed._has_compatible_x_labels([2, 1]))
+            self.assertEqual(same_spy.call_count, 0)
+
+        # 1 vs True / 1.0 must re-pair against the host axis.
+        host.overlap(child)
+        overlapped = host.options["series"][1]["data"]
+        self.assertIs(overlapped[0][0], True)
+        self.assertIs(type(overlapped[1][0]), float)
+        self.assertEqual(overlapped[1][0], 1.0)
+
+        # Complex/unhashable labels (dict, JsCode) still fall back to _same_data.
+        fallback_child = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis=opts.AxisOpts(),
+                xaxis_data=[{"value": "X"}, JsCode("'Y'")],
+            )
+            .add_yaxis("fallback", [3, 4], xaxis_index=1)
+        )
+        fallback_data = fallback_child.options["series"][0]["data"]
+        with patch.object(
+            scatter_mod, "_same_data", wraps=scatter_mod._same_data
+        ) as same_spy:
+            self.assertTrue(
+                fallback_data._has_compatible_x_labels([JsCode("'Y'"), {"value": "X"}])
+            )
+            self.assertGreater(same_spy.call_count, 0)
