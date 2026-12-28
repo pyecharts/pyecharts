@@ -58,7 +58,7 @@ class MapMixin:
         self.js_dependencies.add(maptype)
         self._geo_json_name = maptype
 
-        if isinstance(data_pair[0], opts.MapItem):
+        if len(data_pair) > 0 and isinstance(data_pair[0], opts.MapItem):
             data = data_pair
         else:
             data = [{"name": n, "value": v} for n, v in data_pair]

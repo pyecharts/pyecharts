@@ -8,6 +8,27 @@ from pyecharts.globals import ChartType, SymbolType
 
 
 class TestGeoChart(unittest.TestCase):
+    def test_empty_geo_series(self):
+        for chart_type in (ChartType.SCATTER, ChartType.PIE):
+            with self.subTest(chart_type=chart_type):
+                chart = Geo().add_schema().add("北京", [], type_=chart_type)
+                self.assertEqual(chart.options["series"][0]["data"], [])
+
+    def test_empty_geo_pie_preserves_slice_legend(self):
+        slices = [("A", 2), ("B", 5)]
+        expected = [{"name": "A", "value": 2}, {"name": "B", "value": 5}]
+        for empty_index in (0, 1):
+            with self.subTest(empty_index=empty_index):
+                chart = Geo().add_schema()
+                for i, city in enumerate(("北京", "上海")):
+                    data = [] if i == empty_index else slices
+                    chart.add(city, data, type_=ChartType.PIE)
+
+                series = chart.options["series"]
+                self.assertEqual(series[empty_index]["data"], [])
+                self.assertEqual(series[1 - empty_index]["data"], expected)
+                self.assertEqual(chart.options["legend"][0]["data"], ["A", "B"])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_geo_base(self, fake_writer):
         c = (
