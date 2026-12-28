@@ -1,7 +1,60 @@
+from copy import deepcopy
+
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import JsCode
 from ...globals import ChartType
+
+
+def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
+    if len(x_axis) == 0:
+        return y_axis
+    return [
+        (
+            [x, *y]
+            if isinstance(y, types.Sequence) and not isinstance(y, str)
+            else [x, y]
+        )
+        for x, y in zip(x_axis, y_axis)
+    ]
+
+
+def _same_data(left, right) -> bool:
+    # Python treats e.g. 1 and True as equal, but ECharts receives different types.
+    if left is right:
+        return True
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(_same_data, left, right))
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, JsCode):
+        return left.js_code == right.js_code
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _same_data(left[key], right[key]) for key in left
+        )
+    return left == right
+
+
+class _IndexedScatterData(list):
+    """Keep untruncated Y values with the series across overlap and Grid copies."""
+
+    def __init__(self, x_axis: types.Sequence, y_axis: types.Sequence):
+        super().__init__(_pair_data(x_axis, y_axis))
+        # Attributes are not part of the list serialized to ECharts.
+        self._y_axis = list(y_axis)
+        # Point rows can also be edited in place through chart.options.
+        self._original_data = deepcopy(list(self))
+
+    def for_grid(self, axes: list, index: int) -> types.Sequence:
+        if not _same_data(self, self._original_data):
+            return self
+        if isinstance(index, int) and 0 <= index < len(axes):
+            values = axes[index].get("data")
+            if values is not None:
+                return _pair_data(values, self._y_axis)
+        return self
 
 
 class Scatter(RectChart):
@@ -15,22 +68,36 @@ class Scatter(RectChart):
     """
 
     def _parse_data(
-        self, y_axis: types.Sequence[types.Union[opts.ScatterItem, dict]]
+        self,
+        y_axis: types.Sequence[types.Union[opts.ScatterItem, dict]],
+        xaxis_index: types.Optional[types.Numeric] = None,
+        xaxis_id: types.Optional[types.Numeric] = None,
     ) -> types.Optional[types.Sequence]:
         if self.options.get("dataset") is not None:
             return None
-        elif len(self._xaxis_data) == 0 or len(y_axis) == 0:
+        if len(y_axis) == 0 or isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
-        elif isinstance(y_axis[0], (opts.ScatterItem, dict)):
+
+        x_axis = getattr(self, "_xaxis_data", [])
+        # With an empty base axis, complete point rows already include X.
+        first = y_axis[0]
+        if len(x_axis) == 0 and isinstance(first, (list, tuple)) and len(first) >= 2:
             return y_axis
-        return [
-            (
-                [x, *y]
-                if isinstance(y, types.Sequence) and not isinstance(y, str)
-                else [x, y]
+
+        # Fall back to the chart's own data for an external axis.
+        axes = self.options["xAxis"]
+        if xaxis_index is None and xaxis_id is not None:
+            xaxis_index = next(
+                (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id), None
             )
-            for x, y in zip(self._xaxis_data, y_axis)
-        ]
+        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
+        if isinstance(xaxis_index, int) and 0 <= xaxis_index < len(axes):
+            data = axes[xaxis_index].get("data")
+            if data is not None:
+                x_axis = data
+        if indexed and (len(x_axis) > 0 or len(axes) > 1):
+            return _IndexedScatterData(x_axis, y_axis)
+        return _pair_data(x_axis, y_axis)
 
     def add_yaxis(
         self,
@@ -72,7 +139,7 @@ class Scatter(RectChart):
         self._append_color(color)
         self._append_legend(series_name)
 
-        data = self._parse_data(y_axis=y_axis)
+        data = self._parse_data(y_axis, xaxis_index, xaxis_id)
 
         self.options.get("series").append(
             {
