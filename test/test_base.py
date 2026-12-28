@@ -126,6 +126,17 @@ class TestBaseClass(unittest.TestCase):
         )
         self.assertEqual(len(fetched), 2)
 
+    def test_load_javascript_keeps_map_sdks(self):
+        # chart.load_javascript() (used in notebooks) still links the SDKs.
+        for chart, ak_arg, prefix in (
+            (BMap(), "baidu_ak", "https://api.map.baidu.com/api?"),
+            (AMap(), "amap_ak", "https://webapi.amap.com/maps?"),
+            (GMap(), "gmap_ak", "https://maps.googleapis.com/maps/api/js?"),
+        ):
+            chart.add_schema(center=[120.13, 30.24], **{ak_arg: "FAKE_AK"})
+            libs = chart.load_javascript().lib
+            self.assertTrue(any(lib.startswith(prefix) for lib in libs), libs)
+
     def test_render_embed_js_bmap(self):
         c = BMap(render_opts=RenderOpts(is_embed_js=True))
         c.add_schema(baidu_ak="FAKE_AK", center=[120.13, 30.24])

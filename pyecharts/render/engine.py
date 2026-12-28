@@ -157,10 +157,19 @@ def render_notebook(self, notebook_template, lab_template):
 
 
 def load_javascript(chart):
-    # Fetch the scripts the template will inline, so that a custom js_host and
-    # registered assets are embedded too. Map provider SDKs are left out: the
-    # template links them instead.
+    # All script links the template uses, including a custom js_host,
+    # registered assets and map provider SDKs (e.g. for notebooks).
     scripts, _, _ = _dependency_links(chart)
-    return Javascript(
-        lib=[s for s in scripts if not s.startswith(_LINKED_ONLY_PREFIXES)]
-    )
+    return Javascript(lib=scripts)
+
+
+def load_embedded_javascript(chart):
+    """Download the scripts that embed_js puts into the page.
+
+    Map provider SDKs are not downloaded: the template links them instead.
+    """
+    javascript = load_javascript(chart)
+    javascript.lib = [
+        s for s in javascript.lib if not s.startswith(_LINKED_ONLY_PREFIXES)
+    ]
+    return javascript.load_javascript_contents()
