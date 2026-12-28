@@ -75,6 +75,17 @@ class _IndexedScatterData(list):
                 return axis.get("data")
         return None
 
+    def _has_compatible_x_labels(self, values: types.Sequence) -> bool:
+        if len(self) == 0 or len(self) != len(self._y_axis) or len(values) == 0:
+            return False
+        for row in self:
+            if not isinstance(row, list) or len(row) < 2:
+                return False
+            label = row[0]
+            if not any(_same_data(label, candidate) for candidate in values):
+                return False
+        return True
+
     def for_axes(
         self,
         axes: list,
@@ -84,7 +95,7 @@ class _IndexedScatterData(list):
         if not _same_data(self, self._original_data):
             return deepcopy(self)
         values = self._resolve_axis_data(axes, index, axis_id)
-        if values is not None:
+        if values is not None and not self._has_compatible_x_labels(values):
             return _IndexedScatterData(values, self._y_axis, pair_fn=self._pair_fn)
         return deepcopy(self)
 
@@ -97,9 +108,9 @@ class _IndexedScatterData(list):
         if not _same_data(self, self._original_data):
             return self
         values = self._resolve_axis_data(axes, index, axis_id)
-        if values is not None:
+        if values is not None and not self._has_compatible_x_labels(values):
             return self._pair_fn(values, deepcopy(self._y_axis))
-        return self
+        return deepcopy(self)
 
 
 class Scatter(RectChart):
