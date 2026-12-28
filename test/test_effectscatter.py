@@ -471,4 +471,4 @@ class TestEffectScatterChart(unittest.TestCase):
                     [["A", 3], ["B", 4]],
                 )
                 host.options["series"][1]["data"][0][1] = 99
-                self.assertEqual(child.dump_options(), standalone)                    
+                self.assertEqual(child.dump_options(), standalone)
