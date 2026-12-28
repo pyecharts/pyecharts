@@ -84,14 +84,15 @@ class Javascript:
             parsed_url = urlparse(lib)
 
             host: str = str(parsed_url.hostname)
-            port: int = parsed_url.port
             path: str = parsed_url.path or "/"
             if parsed_url.query:
                 path = "{}?{}".format(path, parsed_url.query)
             scheme: str = parsed_url.scheme
 
             resp: Optional[http.client.HTTPResponse] = None
+            failure: Optional[str] = None
             try:
+                port: Optional[int] = parsed_url.port
                 if scheme == "https":
                     conn = http.client.HTTPSConnection(
                         host, port, context=ssl_context
@@ -100,16 +101,32 @@ class Javascript:
                     conn = http.client.HTTPConnection(host, port)
                 conn.request("GET", path)
                 resp = conn.getresponse()
-                if resp.status != 200:
-                    # The request above keeps the full URL; only the message
-                    # leaves out credentials such as a map API key.
-                    raise RuntimeError(
-                        "Cannot load JavaScript lib: {} (HTTP {})".format(
-                            _url_for_message(lib), resp.status
-                        )
-                    )
-                self.javascript_contents[lib] = resp.read().decode("utf-8")
+                status = resp.status
+                if status == 200:
+                    contents = resp.read().decode("utf-8")
+            except Exception as err:
+                # The original error can repeat the full URL (for example
+                # http.client.InvalidURL), map API key included, so keep only
+                # its type. The new error is raised after this block so it has
+                # no __context__ pointing back at the original one.
+                failure = type(err).__name__
             finally:
                 if resp is not None:
                     resp.close()
+
+            # The request above keeps the full URL; the messages below leave out
+            # credentials such as a map API key.
+            if failure is not None:
+                raise RuntimeError(
+                    "Cannot load JavaScript lib: {} ({})".format(
+                        _url_for_message(lib), failure
+                    )
+                ) from None
+            if status != 200:
+                raise RuntimeError(
+                    "Cannot load JavaScript lib: {} (HTTP {})".format(
+                        _url_for_message(lib), status
+                    )
+                )
+            self.javascript_contents[lib] = contents
         return self

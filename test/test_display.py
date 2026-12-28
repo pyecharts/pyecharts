@@ -1,4 +1,5 @@
 import ssl
+import traceback
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -141,3 +142,50 @@ class TestDisplay(unittest.TestCase):
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
         self.assertTrue(context.check_hostname)
         self.assertEqual(obj.javascript_contents[url], "var echarts = {};")
+
+    def _assert_secret_not_shown(self, exc, secret):
+        self.assertNotIn(secret, str(exc))
+        self.assertNotIn(secret, repr(exc))
+        shown = "".join(
+            traceback.format_exception(type(exc), exc, exc.__traceback__)
+        )
+        self.assertNotIn(secret, shown)
+        # No chained exception keeps the original (unredacted) error either.
+        self.assertIsNone(exc.__cause__)
+        self.assertIsNone(exc.__context__)
+
+    @patch(
+        "http.client.HTTPSConnection.connect",
+        side_effect=OSError("TEST: network blocked"),
+    )
+    def test_display_javascript_invalid_url_hides_query_credentials(
+        self, mock_connect
+    ):
+        # A space in the query makes http.client raise InvalidURL, whose
+        # message repeats the whole query. No network access happens here.
+        url = "https://assets.invalid/script.js?api_key=FAKE_REVIEW_KEY invalid"
+        obj = Javascript(lib=[url])
+        with self.assertRaises(RuntimeError) as ctx:
+            obj.load_javascript_contents()
+
+        self._assert_secret_not_shown(ctx.exception, "FAKE_REVIEW_KEY")
+        self.assertIn("https://assets.invalid/script.js", str(ctx.exception))
+
+    @patch(
+        "http.client.HTTPSConnection.connect",
+        side_effect=OSError("TEST: network blocked"),
+    )
+    def test_display_javascript_connect_error_hides_query_credentials(
+        self, mock_connect
+    ):
+        url = "https://user:secret@assets.invalid/api?v=2.0&ak=FAKE_REVIEW_KEY"
+        obj = Javascript(lib=[url])
+        with self.assertRaises(RuntimeError) as ctx:
+            obj.load_javascript_contents()
+
+        mock_connect.assert_called_once()
+        self._assert_secret_not_shown(ctx.exception, "FAKE_REVIEW_KEY")
+        self._assert_secret_not_shown(ctx.exception, "secret")
+        message = str(ctx.exception)
+        self.assertIn("https://assets.invalid/api", message)
+        self.assertIn("OSError", message)
