@@ -289,3 +289,151 @@ class TestEffectScatterChart(unittest.TestCase):
         self.assertEqual(
             s.options["series"][0]["data"], [["X", [10, 20]], ["Y", [30, 40]]]
         )
+
+    def test_effectscatter_direct_overlap_uses_host_axis_and_keeps_child(self):
+        for kwargs in ({"xaxis_index": 1}, {"xaxis_id": "target"}):
+            with self.subTest(kwargs=kwargs):
+                host = (
+                    Bar()
+                    .add_xaxis(["P", "Q"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["A", "B"],
+                    )
+                    .add_yaxis("host", [1, 2])
+                )
+                child = (
+                    EffectScatter()
+                    .add_xaxis(["A", "B"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["X", "Y"],
+                    )
+                    .add_yaxis("points", [3, 4], **kwargs)
+                )
+                standalone = child.dump_options()
+                host.overlap(child)
+                series = json.loads(host.dump_options())["series"]
+                self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+                self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_overlap_uses_host_only_xaxis_id(self):
+        host = (
+            Bar()
+            .add_xaxis(["P", "Q"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target", "position": "top"},
+                xaxis_data=["A", "B"],
+            )
+            .add_yaxis("host", [1, 2])
+        )
+        child = (
+            EffectScatter()
+            .add_xaxis(["X", "Y"])
+            .add_yaxis("points", [3, 4], xaxis_id="target")
+        )
+        standalone = child.dump_options()
+        host.overlap(child)
+        series = json.loads(host.dump_options())["series"]
+        self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_grid_manual_xaxis_id_after_overlap(self):
+        host = (
+            Bar()
+            .add_xaxis(["P", "Q"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target", "position": "top"},
+                xaxis_data=["A", "B"],
+            )
+            .add_yaxis("host", [1, 2])
+        )
+        child = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target", "position": "top"},
+                xaxis_data=["X", "Y"],
+            )
+            .add_yaxis("points", [3, 4], xaxis_id="target")
+        )
+        standalone = child.dump_options()
+        grid = Grid().add(
+            host.overlap(child), opts.GridOpts(), is_control_axis_index=True
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["xAxisId"], "target")
+        self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_grid_manual_xaxis_id_resolves_global_axis(self):
+        first = (
+            Bar()
+            .add_xaxis(["P", "Q"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target", "position": "top"},
+                xaxis_data=["G1", "G2"],
+            )
+            .add_yaxis("first", [1, 2])
+        )
+        child = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .add_yaxis("points", [3, 4], xaxis_id="target", yaxis_index=1)
+        )
+        standalone = child.dump_options()
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="65%"))
+            .add(child, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["xAxisId"], "target")
+        self.assertEqual(series[1]["data"], [["G1", 3], ["G2", 4]])
+        self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_overlap_preserves_caller_edited_rows(self):
+        for kwargs in ({"xaxis_index": 1}, {"xaxis_id": "target"}):
+            with self.subTest(kwargs=kwargs):
+                host = (
+                    Bar()
+                    .add_xaxis(["P", "Q"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["A", "B"],
+                    )
+                    .add_yaxis("host", [1, 2])
+                )
+                child = (
+                    EffectScatter()
+                    .add_xaxis(["A", "B"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["X", "Y"],
+                    )
+                    .add_yaxis("points", [3, 4], **kwargs)
+                )
+                child.options["series"][0]["data"][0][1] = 99
+                standalone = child.dump_options()
+                host.overlap(child)
+                self.assertEqual(
+                    json.loads(host.dump_options())["series"][1]["data"],
+                    [["X", 99], ["Y", 4]],
+                )
+                grid = Grid().add(host, opts.GridOpts(), is_control_axis_index=True)
+                self.assertEqual(
+                    json.loads(grid.dump_options())["series"][1]["data"],
+                    [["X", 99], ["Y", 4]],
+                )
+                # Post-overlap edits on host must persist in Grid without mutating child.
+                host.options["series"][1]["data"][1][1] = 77
+                grid_after_host_edit = Grid().add(
+                    host, opts.GridOpts(), is_control_axis_index=True
+                )
+                self.assertEqual(
+                    json.loads(grid_after_host_edit.dump_options())["series"][1][
+                        "data"
+                    ],
+                    [["X", 99], ["Y", 77]],
+                )
+                self.assertEqual(child.dump_options(), standalone)
