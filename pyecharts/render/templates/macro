@@ -161,15 +161,19 @@
 {%- endmacro %}
 
 {%- macro render_chart_dependencies(c) -%}
+    {% set script_charsets = c._script_charsets | default({}) %}
     {% if 'embed_js' in c.render_options and 'javascript' in c._render_cache and c.render_options.embed_js -%}
         {% set _javascript = c._render_cache.javascript %}
         {% for dep in c.dependencies %}
+            {% if dep in _javascript.javascript_contents %}
             <script type="text/javascript">
                 {{ _javascript.javascript_contents[dep] }}
             </script>
+            {% else %}
+            <script type="text/javascript" src="{{ dep }}"{% if dep in script_charsets %} charset="{{ script_charsets[dep] }}"{% endif %}></script>
+            {% endif %}
         {% endfor %}
     {%- else -%}
-        {% set script_charsets = c._script_charsets | default({}) %}
         {% for dep in c.dependencies %}
             <script type="text/javascript" src="{{ dep }}"{% if dep in script_charsets %} charset="{{ script_charsets[dep] }}"{% endif %}></script>
         {% endfor %}

@@ -76,6 +76,31 @@ class TestDisplay(unittest.TestCase):
         mock_conn.request.assert_called_once_with("GET", "/api?v=2.0&ak=FAKE_AK")
         self.assertEqual(obj.javascript_contents[url], "var BMap = {};")
 
+    @patch("pyecharts.render.display.http.client.HTTPSConnection")
+    def test_display_javascript_error_hides_query_credentials(
+        self, mock_https_conn_cls
+    ):
+        mock_resp = MagicMock()
+        mock_resp.status = 401
+        mock_conn = MagicMock()
+        mock_conn.getresponse.return_value = mock_resp
+        mock_https_conn_cls.return_value = mock_conn
+
+        url = "https://user:secret@api.map.baidu.com/api?v=2.0&ak=DUMMY_AK_123"
+        obj = Javascript(lib=[url])
+        with self.assertRaises(RuntimeError) as ctx:
+            obj.load_javascript_contents()
+
+        # The request still sends the key ...
+        mock_conn.request.assert_called_once_with("GET", "/api?v=2.0&ak=DUMMY_AK_123")
+        # ... but the error message does not.
+        message = str(ctx.exception)
+        self.assertNotIn("DUMMY_AK_123", message)
+        self.assertNotIn("ak=", message)
+        self.assertNotIn("secret", message)
+        self.assertIn("https://api.map.baidu.com/api", message)
+        self.assertIn("401", message)
+
     @patch("pyecharts.render.display.http.client.HTTPConnection")
     def test_display_javascript_v3_http(self, mock_http_conn_cls):
         mock_resp = MagicMock()

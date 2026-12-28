@@ -24,6 +24,16 @@ def write_utf8_html_file(file_name: str, html_content: str):
 
 _SCRIPT_CHARSETS = {"echarts-gl": "utf-8"}
 
+# Map provider SDK loaders (Baidu, AMap, Google) stay linked even with
+# embed_js: they need a valid key, load more code from the provider when the
+# page opens, and may resolve files from their own script URL, which an
+# inline <script> does not have.
+_LINKED_ONLY_PREFIXES = (
+    "https://api.map.baidu.com",
+    "https://webapi.amap.com",
+    "https://maps.googleapis.com",
+)
+
 
 def _dependency_links(chart: Any):
     """
@@ -44,12 +54,7 @@ def _dependency_links(chart: Any):
                 script_charsets[link] = _SCRIPT_CHARSETS[dep]
 
     for dep in chart.js_dependencies.items:
-        # TODO: if?
-        if dep.startswith("https://api.map.baidu.com"):
-            links.append(dep)
-        if dep.startswith("https://webapi.amap.com"):
-            links.append(dep)
-        if dep.startswith("https://maps.googleapis.com"):
+        if dep.startswith(_LINKED_ONLY_PREFIXES):
             links.append(dep)
         if dep in FILENAMES:
             f, ext = FILENAMES[dep]
@@ -152,7 +157,10 @@ def render_notebook(self, notebook_template, lab_template):
 
 
 def load_javascript(chart):
-    # Fetch exactly the scripts the template will look up, so that a custom
-    # js_host, registered map assets and map API URLs are embedded too.
+    # Fetch the scripts the template will inline, so that a custom js_host and
+    # registered assets are embedded too. Map provider SDKs are left out: the
+    # template links them instead.
     scripts, _, _ = _dependency_links(chart)
-    return Javascript(lib=scripts)
+    return Javascript(
+        lib=[s for s in scripts if not s.startswith(_LINKED_ONLY_PREFIXES)]
+    )

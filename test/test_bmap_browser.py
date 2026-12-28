@@ -156,4 +156,5 @@ class TestBMapBrowserSmoke(unittest.TestCase):
         self._assert_bmap_renders(RenderOpts())
 
     def test_bmap_renders_in_browser_with_embedded_js(self):
+        # echarts and the bmap extension are inlined; the Baidu SDK stays linked.
         self._assert_bmap_renders(RenderOpts(is_embed_js=True))

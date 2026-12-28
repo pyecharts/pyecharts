@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from pyecharts.charts import Bar, BMap
+from pyecharts.charts import AMap, Bar, BMap, GMap
 from pyecharts.commons.utils import JsCode
 from pyecharts.datasets import EXTRA
 from pyecharts.options import InitOpts, LabelOpts, RenderOpts
@@ -100,16 +100,59 @@ class TestBaseClass(unittest.TestCase):
             content = c.render_embed()
         self.assertIn("/* embedded {}echarts.min.js */".format(js_host), content)
 
+    def _assert_map_sdk_stays_linked(self, chart, sdk_urls):
+        fetched = []
+
+        def fake_load(js):
+            fetched.extend(js.lib)
+            return self._fake_load_javascript_contents(js)
+
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            fake_load,
+        ):
+            content = chart.render_embed()
+        for url in sdk_urls:
+            # The provider SDK is neither downloaded nor inlined, but linked.
+            self.assertNotIn(url, fetched)
+            self.assertNotIn("/* embedded {} */".format(url), content)
+            self.assertIn(
+                '<script type="text/javascript" src="{}"'.format(url), content
+            )
+        # echarts itself and the map extension are still embedded.
+        self.assertIn(
+            "/* embedded {}echarts.min.js */".format(CurrentConfig.ONLINE_HOST),
+            content,
+        )
+        self.assertEqual(len(fetched), 2)
+
     def test_render_embed_js_bmap(self):
         c = BMap(render_opts=RenderOpts(is_embed_js=True))
         c.add_schema(baidu_ak="FAKE_AK", center=[120.13, 30.24])
-        with patch(
-            "pyecharts.render.display.Javascript.load_javascript_contents",
-            self._fake_load_javascript_contents,
-        ):
-            content = c.render_embed()
-        self.assertIn(
-            "/* embedded https://api.map.baidu.com/api?v=2.0&ak=FAKE_AK */", content
+        self._assert_map_sdk_stays_linked(
+            c,
+            [
+                "https://api.map.baidu.com/api?v=2.0&ak=FAKE_AK",
+                "https://api.map.baidu.com/getscript?v=2.0&ak=FAKE_AK",
+            ],
+        )
+
+    def test_render_embed_js_amap(self):
+        c = AMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(amap_ak="FAKE_AK", center=[120.13, 30.24])
+        self._assert_map_sdk_stays_linked(
+            c,
+            [
+                "https://webapi.amap.com/maps?v=2.0&key=FAKE_AK"
+                "&plugin=AMap.Scale,AMap.ToolBar"
+            ],
+        )
+
+    def test_render_embed_js_gmap(self):
+        c = GMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(gmap_ak="FAKE_AK", center=[120.13, 30.24])
+        self._assert_map_sdk_stays_linked(
+            c, ["https://maps.googleapis.com/maps/api/js?key=FAKE_AK"]
         )
 
     def test_render_embed_js_registered_asset(self):

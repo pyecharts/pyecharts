@@ -1,7 +1,18 @@
 from ..types import Optional, Sequence, Union
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 import http.client
 import ssl
+
+
+def _url_for_message(url: str) -> str:
+    """Return the URL without user info, query string or fragment.
+
+    Map API URLs carry the provider key in the query string (``ak=...``), so
+    error messages must not include it.
+    """
+    parsed = urlparse(url)
+    netloc = parsed.netloc.rpartition("@")[2]
+    return urlunparse((parsed.scheme, netloc, parsed.path, "", "", ""))
 
 
 class HTML:
@@ -90,7 +101,13 @@ class Javascript:
                 conn.request("GET", path)
                 resp = conn.getresponse()
                 if resp.status != 200:
-                    raise RuntimeError("Cannot load JavaScript lib: %s" % lib)
+                    # The request above keeps the full URL; only the message
+                    # leaves out credentials such as a map API key.
+                    raise RuntimeError(
+                        "Cannot load JavaScript lib: {} (HTTP {})".format(
+                            _url_for_message(lib), resp.status
+                        )
+                    )
                 self.javascript_contents[lib] = resp.read().decode("utf-8")
             finally:
                 if resp is not None:
