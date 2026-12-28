@@ -43,6 +43,43 @@ class TestScatterChart(unittest.TestCase):
         series = json.loads(chart.dump_options())["series"][0]
         self.assertEqual(series["data"], [[10, 3, "a"], [20, 4, "b"]])
 
+    def test_scatter_empty_base_preserves_complete_points(self):
+        for axis_type, labels in [("category", ["X", "Y"]), ("value", [10, 20])]:
+            with self.subTest(axis_type=axis_type):
+                points = [[labels[0], 3], [labels[1], 4]]
+                scatter = (
+                    Scatter()
+                    .add_xaxis([])
+                    .extend_axis(xaxis={"type": axis_type}, xaxis_data=labels)
+                    .add_yaxis("points", points, xaxis_index=1)
+                    .add_yaxis("scalars", [3, 4], xaxis_index=1)
+                )
+                grid = Grid().add(scatter, opts.GridOpts(), is_control_axis_index=True)
+                for chart in (scatter, grid):
+                    series = json.loads(chart.dump_options())["series"]
+                    self.assertEqual(series[0]["data"], points)
+                    self.assertEqual(series[1]["data"], points)
+
+    def test_scatter_grid_automatic_index_after_xaxis_id(self):
+        scatter = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target"}, xaxis_data=["X", "Y", "Z"]
+            )
+            .add_yaxis("points", [3, 4, 5], xaxis_id="target")
+        )
+        automatic = Grid().add(scatter, opts.GridOpts())
+        series = json.loads(automatic.dump_options())["series"][0]
+        self.assertEqual(series["xAxisIndex"], 0)
+        self.assertEqual(series["data"], [["A", 3], ["B", 4]])
+
+        manual = Grid().add(scatter, opts.GridOpts(), is_control_axis_index=True)
+        for chart in (scatter, manual):
+            series = json.loads(chart.dump_options())["series"][0]
+            self.assertEqual(series["xAxisId"], "target")
+            self.assertEqual(series["data"], [["X", 3], ["Y", 4], ["Z", 5]])
+
     def test_scatter_external_xaxis_index(self):
         chart = Scatter().add_xaxis([10, 20]).add_yaxis("grid", [3, 4], xaxis_index=2)
         series = json.loads(chart.dump_options())["series"][0]

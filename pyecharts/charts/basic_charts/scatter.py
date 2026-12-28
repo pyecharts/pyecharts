@@ -78,14 +78,19 @@ class Scatter(RectChart):
         if len(y_axis) == 0 or isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
 
-        # Fall back to the chart's own data for an external axis.
         x_axis = getattr(self, "_xaxis_data", [])
+        # With an empty base axis, complete point rows already include X.
+        first = y_axis[0]
+        if len(x_axis) == 0 and isinstance(first, (list, tuple)) and len(first) >= 2:
+            return y_axis
+
+        # Fall back to the chart's own data for an external axis.
         axes = self.options["xAxis"]
-        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
         if xaxis_index is None and xaxis_id is not None:
             xaxis_index = next(
                 (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id), None
             )
+        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
         if isinstance(xaxis_index, int) and 0 <= xaxis_index < len(axes):
             data = axes[xaxis_index].get("data")
             if data is not None:
