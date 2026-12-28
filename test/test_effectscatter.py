@@ -437,3 +437,38 @@ class TestEffectScatterChart(unittest.TestCase):
                     [["X", 99], ["Y", 77]],
                 )
                 self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_overlap_preserves_reordered_host_categories(self):
+        for kwargs in ({"xaxis_index": 1}, {"xaxis_id": "target"}):
+            with self.subTest(kwargs=kwargs):
+                host = (
+                    Bar()
+                    .add_xaxis(["P", "Q"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["B", "A"],
+                    )
+                    .add_yaxis("host", [1, 2])
+                )
+                child = (
+                    EffectScatter()
+                    .add_xaxis(["A", "B"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["A", "B"],
+                    )
+                    .add_yaxis("points", [3, 4], **kwargs)
+                )
+                standalone = child.dump_options()
+                host.overlap(child)
+                self.assertEqual(
+                    json.loads(host.dump_options())["series"][1]["data"],
+                    [["A", 3], ["B", 4]],
+                )
+                grid = Grid().add(host, opts.GridOpts(), is_control_axis_index=True)
+                self.assertEqual(
+                    json.loads(grid.dump_options())["series"][1]["data"],
+                    [["A", 3], ["B", 4]],
+                )
+                host.options["series"][1]["data"][0][1] = 99
+                self.assertEqual(child.dump_options(), standalone)                    
