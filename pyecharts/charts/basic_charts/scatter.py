@@ -56,11 +56,8 @@ class _IndexedScatterData(list):
     def for_grid(self, axes: list, index: int) -> types.Sequence:
         if not _same_data(self, self._original_data):
             return self
-        if (
-            isinstance(index, int)
-            and not isinstance(index, bool)
-            and 0 <= index < len(axes)
-        ):
+        is_valid_index = isinstance(index, int) and not isinstance(index, bool)
+        if is_valid_index and 0 <= index < len(axes):
             values = axes[index].get("data")
             if values is not None:
                 return self._pair_fn(values, self._y_axis)
