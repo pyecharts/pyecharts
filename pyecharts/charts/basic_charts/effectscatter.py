@@ -76,7 +76,11 @@ class EffectScatter(RectChart):
             resolved_xaxis_index = xaxis_index
             if resolved_xaxis_index is None and xaxis_id is not None:
                 resolved_xaxis_index = next(
-                    (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id),
+                    (
+                        i
+                        for i, axis in enumerate(axes)
+                        if axis is not None and axis.get("id") == xaxis_id
+                    ),
                     None,
                 )
             is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
@@ -84,10 +88,12 @@ class EffectScatter(RectChart):
             )
             indexed = is_valid_index and resolved_xaxis_index > 0
             if is_valid_index and 0 <= resolved_xaxis_index < len(axes):
-                data = axes[resolved_xaxis_index].get("data")
-                if data is not None:
-                    x_axis = data
-            if indexed and (len(x_axis) > 0 or len(axes) > 1):
+                axis = axes[resolved_xaxis_index]
+                if axis is not None:
+                    data = axis.get("data")
+                    if data is not None:
+                        x_axis = data
+            if indexed or (xaxis_index is None and xaxis_id is not None):
                 y_axis = _IndexedScatterData(
                     x_axis, y_axis, pair_fn=_pair_effectscatter_data
                 )
