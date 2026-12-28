@@ -14,6 +14,21 @@ class Scatter(RectChart):
     visualmap component can be used.
     """
 
+    def __init__(
+        self,
+        init_opts: types.Init = opts.InitOpts(),
+        render_opts: types.RenderInit = opts.RenderOpts(),
+    ):
+        super().__init__(init_opts=init_opts, render_opts=render_opts)
+        self._indexed_y_data: dict = {}
+
+    def _map_grid_xaxes(self, series: list, x_offset: int) -> None:
+        # Grid indices refer to the combined axes, even when the same index
+        # also exists on the standalone chart. Only update the Grid copies.
+        for i, values in self._indexed_y_data.items():
+            local_index = series[i]["xAxisIndex"] - x_offset
+            series[i]["data"] = self._parse_data(values, local_index)
+
     def _parse_data(
         self,
         y_axis: types.Sequence[types.Union[opts.ScatterItem, dict]],
@@ -25,7 +40,7 @@ class Scatter(RectChart):
         if len(y_axis) == 0 or isinstance(y_axis[0], (opts.ScatterItem, dict)):
             return y_axis
 
-        # Grid may refer to an axis outside this chart. Keep the local data then.
+        # Fall back to the chart's own data for an external axis.
         x_axis = getattr(self, "_xaxis_data", [])
         axes = self.options["xAxis"]
         if xaxis_index is None and xaxis_id is not None:
@@ -88,6 +103,11 @@ class Scatter(RectChart):
         self._append_legend(series_name)
 
         data = self._parse_data(y_axis, xaxis_index, xaxis_id)
+        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
+        if indexed and data is not None and len(self.options["xAxis"]) > 1:
+            # Pairing with a shorter local axis can truncate the original values
+            # before we know where this chart will be placed in a Grid.
+            self._indexed_y_data[len(self.options["series"])] = list(y_axis)
 
         self.options.get("series").append(
             {

@@ -5,6 +5,7 @@ from ... import options as opts
 from ... import types
 from ...globals import ThemeType
 from ..basic_charts.radar import Radar
+from ..basic_charts.scatter import Scatter
 from ..chart import Base, Chart, RectChart
 
 
@@ -68,6 +69,10 @@ class Grid(Base):
         if not is_control_axis_index:
             for s in series:
                 s.update(xAxisIndex=self._axis_index, yAxisIndex=self._axis_index)
+
+        if isinstance(chart, Scatter):
+            x_offset = len(self.options["xAxis"]) if self._axis_index else 0
+            chart._map_grid_xaxes(series, x_offset)
 
         for dep in chart.js_dependencies.items:
             self.js_dependencies.add(dep)

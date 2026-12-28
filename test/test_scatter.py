@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Scatter, Grid
+from pyecharts.charts import Bar, Grid, Scatter
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -48,6 +48,74 @@ class TestScatterChart(unittest.TestCase):
         series = json.loads(chart.dump_options())["series"][0]
         self.assertEqual(series["xAxisIndex"], 2)
         self.assertEqual(series["data"], [[10, 3], [20, 4]])
+
+    def test_scatter_grid_uses_global_xaxis_indices(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("first", [1, 2])
+        scatter = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top"},
+                xaxis_data=["X", "Y", "Z"],
+            )
+            .add_yaxis("base", [3, 4], xaxis_index=1, yaxis_index=1)
+            .add_yaxis("extended", [5, 6, 7], xaxis_index=2, yaxis_index=1)
+        )
+        standalone = scatter.dump_options()
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="60%"))
+            .add(scatter, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["xAxisIndex"], 1)
+        self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(series[2]["xAxisIndex"], 2)
+        self.assertEqual(series[2]["data"], [["X", 5], ["Y", 6], ["Z", 7]])
+        automatic = Grid().add(scatter, opts.GridOpts())
+        self.assertEqual(automatic.options["series"][0]["xAxisIndex"], 0)
+        self.assertEqual(automatic.options["series"][0]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(scatter.dump_options(), standalone)
+
+    def test_scatter_grid_counts_all_preceding_xaxes(self):
+        first = (
+            Bar()
+            .add_xaxis(["P"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["Q"])
+            .add_yaxis("first", [1])
+        )
+        scatter = (
+            Scatter()
+            .add_xaxis(["A"])
+            .extend_axis(xaxis={"id": "top"}, xaxis_data=["X", "Y"])
+            .add_yaxis("base", [2], xaxis_index=2, yaxis_index=1)
+            .add_yaxis("extended", [3, 4], xaxis_index=3, yaxis_index=1)
+            .add_yaxis("by id", [5, 6], xaxis_id="top", yaxis_index=1)
+        )
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts())
+            .add(scatter, opts.GridOpts(), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["data"], [["A", 2]])
+        self.assertEqual(series[2]["data"], [["X", 3], ["Y", 4]])
+        self.assertEqual(series[3]["data"], [["X", 5], ["Y", 6]])
+
+    def test_scatter_grid_extended_axis_with_empty_base(self):
+        first = Bar().add_xaxis(["P"]).add_yaxis("first", [1])
+        scatter = (
+            Scatter()
+            .add_xaxis([])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y"])
+            .add_yaxis("extended", [3, 4], xaxis_index=2, yaxis_index=1)
+        )
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts())
+            .add(scatter, opts.GridOpts(), is_control_axis_index=True)
+        )
+        self.assertEqual(grid.options["series"][1]["data"], [["X", 3], ["Y", 4]])
 
     def test_scatter_string_yaxis(self):
         chart = (
