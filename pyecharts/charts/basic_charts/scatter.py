@@ -40,8 +40,14 @@ def _same_data(left, right) -> bool:
 class _IndexedScatterData(list):
     """Keep untruncated Y values with the series across overlap and Grid copies."""
 
-    def __init__(self, x_axis: types.Sequence, y_axis: types.Sequence):
-        super().__init__(_pair_data(x_axis, y_axis))
+    def __init__(
+        self,
+        x_axis: types.Sequence,
+        y_axis: types.Sequence,
+        pair_fn=_pair_data,
+    ):
+        self._pair_fn = pair_fn
+        super().__init__(pair_fn(x_axis, y_axis))
         # Attributes are not part of the list serialized to ECharts.
         self._y_axis = list(y_axis)
         # Point rows can also be edited in place through chart.options.
@@ -50,10 +56,14 @@ class _IndexedScatterData(list):
     def for_grid(self, axes: list, index: int) -> types.Sequence:
         if not _same_data(self, self._original_data):
             return self
-        if isinstance(index, int) and 0 <= index < len(axes):
+        if (
+            isinstance(index, int)
+            and not isinstance(index, bool)
+            and 0 <= index < len(axes)
+        ):
             values = axes[index].get("data")
             if values is not None:
-                return _pair_data(values, self._y_axis)
+                return self._pair_fn(values, self._y_axis)
         return self
 
 
