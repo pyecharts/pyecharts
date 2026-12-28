@@ -85,6 +85,45 @@ class TestHeatmapChart(unittest.TestCase):
             self.assertEqual(axes[1]["data"], ["dog"])
             self.assertEqual(axes[2]["data"], ["cat"])
 
+    def test_grid_accepts_integral_float_axis_index(self):
+        for index in (1.0, 1.5, True, float("inf"), float("nan")):
+            with self.subTest(index=index):
+                bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+                heat = HeatMap().add_xaxis(["Mon"]).add_yaxis(
+                    "A", ["cat"], [[0, 0, 1]], xaxis_index=1, yaxis_index=index
+                )
+                grid = Grid().add(bar, opts.GridOpts()).add(
+                    heat, opts.GridOpts(), is_control_axis_index=True
+                )
+                data = grid.options["yAxis"][1].get("data")
+                if isinstance(index, float) and index == 1.0:
+                    self.assertEqual(data, ["cat"])
+                else:
+                    self.assertIsNone(data)
+
+    def test_grid_edits_do_not_affect_reused_heatmap(self):
+        bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+        heat = (
+            HeatMap()
+            .add_xaxis(["Mon"])
+            .extend_axis(yaxis={"type": "category", "id": "right", "data": ["dog"]})
+            .add_yaxis("A", ["cat"], [[0, 0, 1]], xaxis_index=1, yaxis_index=1)
+            .add_yaxis("B", ["dog"], [[0, 0, 2]], xaxis_index=1, yaxis_index=2)
+        )
+
+        def grid():
+            return Grid().add(bar, opts.GridOpts()).add(
+                heat, opts.GridOpts(), is_control_axis_index=True
+            )
+
+        first = grid()
+        before = heat.dump_options()
+        first.options["yAxis"][1]["data"][0] = "changed"
+        self.assertEqual(heat.dump_options(), before)
+        axes = grid().options["yAxis"]
+        self.assertEqual(axes[1]["data"], ["cat"])
+        self.assertEqual(axes[2]["data"], ["dog"])
+
     def test_grid_preserves_unselected_heatmap_axis(self):
         bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
         heat = (

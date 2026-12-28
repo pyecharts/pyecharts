@@ -1,4 +1,5 @@
 from copy import deepcopy
+from numbers import Real
 
 from ... import options as opts
 from ... import types
@@ -33,8 +34,9 @@ class HeatMap(RectChart):
             for pos, axis in enumerate(axes):
                 if axis.get("id") == axis_id:
                     return pos
-        elif isinstance(index, int) and offset <= index < offset + len(axes):
-            return index - offset
+        elif isinstance(index, Real) and not isinstance(index, bool):
+            if offset <= index < offset + len(axes) and index == int(index):
+                return int(index) - offset
         return 0 if offset == 0 else None
 
     def _bind_grid_yaxes(self, axes, offset):
@@ -63,6 +65,12 @@ class HeatMap(RectChart):
             )
             if pos is not None and pos not in edited:
                 axes[pos]["data"] = labels[id(series)]
+
+        # Grid axes are shallow copies. Keep edits local to this Grid, including
+        # nested labels restored from an original axis or a series snapshot.
+        for axis in axes:
+            if "data" in axis:
+                axis["data"] = deepcopy(axis["data"])
 
     def add_yaxis(
         self,
