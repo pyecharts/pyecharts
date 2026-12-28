@@ -9,6 +9,10 @@ from pyecharts.faker import Faker
 
 
 class TestMapChart(unittest.TestCase):
+    def test_empty_map_series(self):
+        chart = Map().add("商家A", [], "china")
+        self.assertEqual(json.loads(chart.dump_options())["series"][0]["data"], [])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_map_base(self, fake_writer):
         c = Map().add(
