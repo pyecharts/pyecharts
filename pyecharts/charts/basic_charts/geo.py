@@ -71,7 +71,8 @@ class GeoChartBase(Chart):
         data = self._feed_data(data_pair, type_) if data_pair else data_pair
 
         self._append_color(color)
-        self._append_legend(series_name)
+        if type_ != ChartType.PIE or data:
+            self._append_legend(series_name)
 
         if type_ == ChartType.SCATTER:
             self.options.get("series").append(
