@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import EffectScatter
+from pyecharts.charts import Bar, EffectScatter, Grid
 from pyecharts.faker import Faker
 
 
@@ -164,3 +164,128 @@ class TestEffectScatterChart(unittest.TestCase):
         c.options["xAxis"] = None
         c.add_yaxis("s", [10, 20], xaxis_id="second")
         self.assertEqual(c.options["series"][0]["data"], [["a", 10], ["b", 20]])
+
+    def test_effectscatter_grid_manual_index_re_pairs_global_axis(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("first", [1, 2])
+        s = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "target"}, xaxis_data=["X", "Y", "Z"]
+            )
+            .add_yaxis("points", [3, 4], xaxis_index=1, yaxis_index=1)
+        )
+        standalone = s.dump_options()
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="65%"))
+            .add(s, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["xAxisIndex"], 1)
+        self.assertEqual(series[1]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(s.dump_options(), standalone)
+
+    def test_effectscatter_grid_automatic_index_after_xaxis_index_and_id(self):
+        for kwargs in ({"xaxis_index": 1}, {"xaxis_id": "target"}):
+            with self.subTest(kwargs=kwargs):
+                s = (
+                    EffectScatter()
+                    .add_xaxis(["A", "B"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target"},
+                        xaxis_data=["X", "Y", "Z"],
+                    )
+                    .add_yaxis("points", [3, 4, 5], **kwargs)
+                )
+                automatic = Grid().add(s, opts.GridOpts())
+                series = json.loads(automatic.dump_options())["series"][0]
+                self.assertEqual(series["xAxisIndex"], 0)
+                self.assertEqual(series["data"], [["A", 3], ["B", 4]])
+
+                manual = Grid().add(s, opts.GridOpts(), is_control_axis_index=True)
+                manual_series = json.loads(manual.dump_options())["series"][0]
+                self.assertEqual(manual_series["data"], [["X", 3], ["Y", 4], ["Z", 5]])
+
+    def test_effectscatter_overlap_in_grid_uses_host_axis(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("first", [1, 2])
+        host = (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top"},
+                xaxis_data=["X", "Y", "Z"],
+            )
+            .add_yaxis("host", [2, 4], xaxis_index=1, yaxis_index=1)
+        )
+        child = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y", "Z"])
+            .add_yaxis("overlapped", [3, 4], xaxis_index=1, yaxis_index=1)
+        )
+        standalone = child.dump_options()
+        host.overlap(child)
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts(pos_bottom="65%"))
+            .add(host, opts.GridOpts(pos_top="60%"), is_control_axis_index=True)
+        )
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual(series[1]["data"], [2, 4])
+        self.assertEqual(series[2]["data"], [["A", 3], ["B", 4]])
+        self.assertEqual(child.dump_options(), standalone)
+
+    def test_effectscatter_empty_base_preserves_full_coordinate_rows(self):
+        points = [["X", 3], ["Y", 4]]
+        s = (
+            EffectScatter()
+            .add_xaxis([])
+            .extend_axis(xaxis={"type": "category"}, xaxis_data=["X", "Y"])
+            .add_yaxis("points", points, xaxis_index=1)
+            .add_yaxis("scalars", [3, 4], xaxis_index=1)
+        )
+        grid = Grid().add(s, opts.GridOpts(), is_control_axis_index=True)
+        for chart in (s, grid):
+            series = json.loads(chart.dump_options())["series"]
+            self.assertEqual(series[0]["data"], points)
+            self.assertEqual(series[1]["data"], points)
+
+    def test_effectscatter_grid_preserves_user_edited_and_removed_points(self):
+        s_removed = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y"])
+            .add_yaxis("points", [3, 4], xaxis_index=1)
+        )
+        s_removed.options["series"][0]["data"].pop()
+        grid_removed = Grid().add(
+            s_removed, opts.GridOpts(), is_control_axis_index=True
+        )
+        self.assertEqual(grid_removed.options["series"][0]["data"], [["X", 3]])
+
+        first = Bar().add_xaxis(["P"]).add_yaxis("first", [1])
+        s_edited = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y"])
+            .add_yaxis("points", [3, 4], xaxis_index=1, yaxis_index=1)
+        )
+        s_edited.options["series"][0]["data"][0][1] = 9
+        grid_edited = (
+            Grid()
+            .add(first, opts.GridOpts())
+            .add(s_edited, opts.GridOpts(), is_control_axis_index=True)
+        )
+        self.assertEqual(grid_edited.options["series"][1]["data"], [["X", 9], ["Y", 4]])
+
+    def test_effectscatter_preserves_legacy_zip_data_format(self):
+        s = (
+            EffectScatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["X", "Y"])
+            .add_yaxis("points", [[10, 20], [30, 40]], xaxis_index=1)
+        )
+        self.assertEqual(
+            s.options["series"][0]["data"], [["X", [10, 20]], ["Y", [30, 40]]]
+        )
