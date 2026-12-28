@@ -5,6 +5,7 @@ from ... import options as opts
 from ... import types
 from ...globals import ThemeType
 from ..basic_charts.radar import Radar
+from ..basic_charts.scatter import _IndexedScatterData
 from ..chart import Base, Chart, RectChart
 
 
@@ -24,7 +25,6 @@ class Grid(Base):
         self.options: types.Optional[dict] = None
         self._axis_index: int = 0
         self._grow_grid_index: int = 0
-        self.bg_color = init_opts.opts.get("bg_color")
 
     def add(
         self,
@@ -92,6 +92,14 @@ class Grid(Base):
                 for axis in axes:
                     if axis.get("gridIndex") is None:
                         axis["gridIndex"] = grid_index
+
+            # Resolve the final global index against the assembled Grid axes.
+            # A scatter series may have been overlapped onto another chart.
+            x_axes = self.options["xAxis"]
+            for item in series:
+                data = item.get("data")
+                if isinstance(data, _IndexedScatterData):
+                    item["data"] = data.for_grid(x_axes, item.get("xAxisIndex"))
             self._grow_grid_index += 1
 
         if self._axis_index > 0:
