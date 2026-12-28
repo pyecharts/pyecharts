@@ -1,3 +1,4 @@
+import copy
 import datetime
 import uuid
 
@@ -136,8 +137,15 @@ def default(o):
     if isinstance(o, (datetime.date, datetime.datetime)):
         return o.isoformat()
     if isinstance(o, utils.JsCode):
+        # Work on a copy: the same JsCode can be dumped more than once (a chart
+        # rendered twice, or one formatter shared by several charts). Mutating
+        # it would turn "\\n" into a real newline that the next dump strips.
         return (
-            o.replace("\\n|\\t", "").replace(r"\\n", "\n").replace(r"\\t", "\t").js_code
+            copy.copy(o)
+            .replace("\\n|\\t", "")
+            .replace(r"\\n", "\n")
+            .replace(r"\\t", "\t")
+            .js_code
         )
     if isinstance(o, BasicOpts):
         if isinstance(o.opts, Sequence):

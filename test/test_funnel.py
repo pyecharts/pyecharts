@@ -31,3 +31,15 @@ class TestFunnelChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_funnel_legend_keeps_data_order(self):
+        names = ["Visit", "Cart", "Order", "Pay", "Ship", "Review", "Return"]
+        c = (
+            Funnel()
+            .add("a", [(name, 1) for name in names])
+            .add("b", [("Cart", 1), ("Refund", 1)])
+        )
+        self.assertEqual(c.options["legend"][0]["data"], names + ["Refund"])
+
+        c = Funnel().add("a", [(3, 30), (1, 20), (2, 10)])
+        self.assertEqual(c.options["legend"][0]["data"], [3, 1, 2])

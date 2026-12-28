@@ -69,9 +69,10 @@ class Tab(CompositeMixin):
         self.js_functions: utils.OrderedSet = utils.OrderedSet()
         self.js_dependencies: utils.OrderedSet = utils.OrderedSet()
         self._charts: list = []
+        self._tab_names: list = []
 
     def add(self, chart, tab_name):
-        chart.tab_name = tab_name
+        self._tab_names.append(tab_name)
         self._charts.append(chart)
         for d in chart.js_dependencies.items:
             self.js_dependencies.add(d)

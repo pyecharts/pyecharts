@@ -93,12 +93,15 @@ class Boxplot(RectChart):
     def prepare_data(items):
         data = []
         for item in items:
-            if not item:
-                data.append([])
             try:
                 d, res = sorted(item), []
+                if not d or d[0] is None:
+                    data.append([])
+                    continue
                 for i in range(1, 4):
                     n = i * (len(d) + 1) / 4
+                    # For one or two values, the outer ranks exceed the sample.
+                    n = max(1, min(n, len(d)))
                     k = int(n)
                     m = n - k
                     if m == 0:

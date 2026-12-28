@@ -221,12 +221,12 @@ class RectChart(Chart):
         if xaxis is not None:
             if isinstance(xaxis, opts.AxisOpts):
                 xaxis = xaxis.opts
-            xaxis.update(data=xaxis_data)
-            self.options["xAxis"].append(xaxis)
+            # copy, so the same options can be reused for other axes and charts
+            self.options["xAxis"].append({**xaxis, "data": xaxis_data})
         if yaxis is not None:
             if isinstance(yaxis, opts.AxisOpts):
                 yaxis = yaxis.opts
-            self.options["yAxis"].append(yaxis)
+            self.options["yAxis"].append(dict(yaxis))
         return self
 
     def add_xaxis(self, xaxis_data: Sequence):
@@ -248,6 +248,7 @@ class RectChart(Chart):
                 chart.options.get("legend")[0].get("selected")
             )
         self.options.get("series").extend(chart.options.get("series"))
+        self.js_dependencies.add(*chart.js_dependencies.items)
         # to merge colors of chart
         chart_colors = chart.options.get("color")
         if self.options.get("color") is None:
@@ -269,8 +270,9 @@ class Chart3D(Chart):
         init_opts: types.Init = opts.InitOpts(),
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
-        init_opts.renderer = RenderType.CANVAS
         super().__init__(init_opts, render_opts)
+        # echarts-gl only works with the canvas renderer
+        self.renderer = RenderType.CANVAS
         self.js_dependencies.add("echarts-gl")
         self._3d_chart_type: Optional[str] = None  # 3d chart type,don't use it directly
 
