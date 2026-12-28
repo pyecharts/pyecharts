@@ -6,6 +6,8 @@ from ...charts.chart import RectChart
 from ...commons.utils import JsCode
 from ...globals import ChartType
 
+_EXACT_SCALAR_TYPES = (str, int, float, bool, type(None))
+
 
 def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
     if len(x_axis) == 0:
@@ -78,11 +80,23 @@ class _IndexedScatterData(list):
     def _has_compatible_x_labels(self, values: types.Sequence) -> bool:
         if len(self) == 0 or len(self) != len(self._y_axis) or len(values) == 0:
             return False
+        scalar_candidates = set()
+        fallback_candidates = []
+        for candidate in values:
+            candidate_type = type(candidate)
+            if candidate_type in _EXACT_SCALAR_TYPES and candidate == candidate:
+                scalar_candidates.add((candidate_type, candidate))
+            else:
+                fallback_candidates.append(candidate)
         for row in self:
             if not isinstance(row, list) or len(row) < 2:
                 return False
             label = row[0]
-            if not any(_same_data(label, candidate) for candidate in values):
+            label_type = type(label)
+            if label_type in _EXACT_SCALAR_TYPES and label == label:
+                if (label_type, label) not in scalar_candidates:
+                    return False
+            elif not any(_same_data(label, c) for c in fallback_candidates):
                 return False
         return True
 
