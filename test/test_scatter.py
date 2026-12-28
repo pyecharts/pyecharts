@@ -181,6 +181,33 @@ class TestScatterChart(unittest.TestCase):
         self.assertEqual(grid.options["series"][1]["data"], [["X", 3], ["Y", 4]])
         self.assertEqual(child.options["series"][0]["data"], [["A", 3]])
 
+    def test_scatter_grid_preserves_removed_point(self):
+        scatter = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["A", "B"])
+            .add_yaxis("points", [3, 4], xaxis_index=1)
+        )
+        scatter.options["series"][0]["data"].pop()
+        grid = Grid().add(scatter, opts.GridOpts(), is_control_axis_index=True)
+        self.assertEqual(grid.options["series"][0]["data"], [["A", 3]])
+
+    def test_scatter_grid_preserves_edited_point(self):
+        first = Bar().add_xaxis(["P"]).add_yaxis("first", [1])
+        scatter = (
+            Scatter()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=["A", "B"])
+            .add_yaxis("points", [3, 4], xaxis_index=1, yaxis_index=1)
+        )
+        scatter.options["series"][0]["data"][0][1] = 9
+        grid = (
+            Grid()
+            .add(first, opts.GridOpts())
+            .add(scatter, opts.GridOpts(), is_control_axis_index=True)
+        )
+        self.assertEqual(grid.options["series"][1]["data"], [["A", 9], ["B", 4]])
+
     def test_scatter_string_yaxis(self):
         chart = (
             Scatter()

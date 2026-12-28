@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
@@ -17,6 +19,21 @@ def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence
     ]
 
 
+def _same_data(left, right) -> bool:
+    # Python treats e.g. 1 and True as equal, but ECharts receives different types.
+    if left is right:
+        return True
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(_same_data, left, right))
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(
+            _same_data(left[key], right[key]) for key in left
+        )
+    return left == right
+
+
 class _IndexedScatterData(list):
     """Keep untruncated Y values with the series across overlap and Grid copies."""
 
@@ -24,8 +41,12 @@ class _IndexedScatterData(list):
         super().__init__(_pair_data(x_axis, y_axis))
         # Attributes are not part of the list serialized to ECharts.
         self._y_axis = list(y_axis)
+        # Point rows can also be edited in place through chart.options.
+        self._original_data = deepcopy(list(self))
 
     def for_grid(self, axes: list, index: int) -> types.Sequence:
+        if not _same_data(self, self._original_data):
+            return self
         if isinstance(index, int) and 0 <= index < len(axes):
             values = axes[index].get("data")
             if values is not None:
