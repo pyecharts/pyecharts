@@ -194,7 +194,7 @@ class GeoChartBase(Chart):
             if not tooltip_opts:
                 tooltip_opts = {"formatter": "{b}: {c} ({d}%)"}
 
-            if not isinstance(data[0], opts.PieItem):
+            if data and not isinstance(data[0], opts.PieItem):
                 data = [{"name": n, "value": v} for n, v in data]
 
             self.options.get("series").append(

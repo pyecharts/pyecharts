@@ -8,6 +8,12 @@ from pyecharts.globals import ChartType, SymbolType
 
 
 class TestGeoChart(unittest.TestCase):
+    def test_empty_geo_series(self):
+        for chart_type in (ChartType.SCATTER, ChartType.PIE):
+            with self.subTest(chart_type=chart_type):
+                chart = Geo().add_schema().add("北京", [], type_=chart_type)
+                self.assertEqual(chart.options["series"][0]["data"], [])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_geo_base(self, fake_writer):
         c = (
