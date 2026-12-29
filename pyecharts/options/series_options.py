@@ -518,12 +518,17 @@ class MinorSplitLineOpts(BasicOpts):
         opacity: Union[Numeric, None] = None,
         linestyle_opts: Union[LineStyleOpts, dict, None] = None,
     ):
+        # ECharts only reads these from lineStyle, linestyle_opts takes precedence
+        line_style: dict = {"width": width, "type": type_, "opacity": opacity}
+        if isinstance(linestyle_opts, BasicOpts):
+            linestyle_opts = linestyle_opts.opts
+        for key, value in (linestyle_opts or {}).items():
+            if value is not None:
+                line_style[key] = value
+
         self.opts: dict = {
             "show": is_show,
-            "width": width,
-            "type": type_,
-            "opacity": opacity,
-            "lineStyle": linestyle_opts,
+            "lineStyle": line_style,
         }
 
 
