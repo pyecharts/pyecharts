@@ -8,6 +8,14 @@ from pyecharts.globals import ChartType, SymbolType
 
 
 class TestGeoChart(unittest.TestCase):
+    def test_geo_pie_legend_collects_unique_slice_names(self):
+        chart = Geo().add_schema()
+        chart.add("北京", [("A", 2)], type_=ChartType.PIE)
+        self.assertEqual(chart.options["legend"][0]["data"], ["A"])
+
+        chart.add("上海", [("A", 3), ("B", 5)], type_=ChartType.PIE)
+        self.assertEqual(chart.options["legend"][0]["data"], ["A", "B"])
+
     def test_empty_geo_series(self):
         for chart_type in (ChartType.SCATTER, ChartType.PIE):
             with self.subTest(chart_type=chart_type):
