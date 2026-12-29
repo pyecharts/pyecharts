@@ -1,8 +1,17 @@
+from numbers import Real
+
 from .. import options as opts
 from .. import types
 from ..charts.base import Base
 from ..globals import RenderType, ThemeType, ToolTipFormatterType
 from ..types import Optional, Sequence
+
+
+def _dataset_id(value) -> Optional[str]:
+    # ECharts compares IDs as strings, and JavaScript writes 7.0 as "7"
+    if isinstance(value, Real) and value == value // 1:
+        value = int(value)
+    return None if value is None else str(value)
 
 
 def _merge_datasets(options: dict, chart_options: dict, series: list):
@@ -13,6 +22,11 @@ def _merge_datasets(options: dict, chart_options: dict, series: list):
         options (dict): Options of the combined chart, updated in place.
         chart_options (dict): Options of the added chart, left unchanged.
         series (list): Copies of the series of the added chart, updated in place.
+
+    A reference to an ID means the dataset of the added chart, if it has one with
+    this ID, and otherwise the one of the combined chart. ECharts doesn't allow
+    duplicate IDs, so an added dataset loses an ID that is already in use, and the
+    references to it use the index instead.
     """
 
     def as_list(datasets) -> list:
@@ -37,11 +51,22 @@ def _merge_datasets(options: dict, chart_options: dict, series: list):
 
     current = as_list(options.get("dataset"))
     offset = len(current)
+    used_ids = {_dataset_id(dataset.get("id")) for dataset in current} - {None}
+    # New index of the datasets that lose their ID
+    replaced_ids = {}
+    for i, dataset in enumerate(datasets):
+        dataset_id = _dataset_id(dataset.get("id"))
+        if dataset_id in used_ids and not is_empty(dataset):
+            replaced_ids.setdefault(dataset_id, i + offset)
 
     def move(item: dict, index_key: str, id_key: str):
-        # ECharts uses the first dataset if there is neither an index nor an ID
+        # ECharts prefers the index to the ID, and uses the first dataset without both
         index = item.get(index_key)
-        if index is None and item.get(id_key) is not None:
+        dataset_id = _dataset_id(item.get(id_key))
+        if index is None and dataset_id is not None:
+            if dataset_id in replaced_ids:
+                item[index_key] = replaced_ids[dataset_id]
+                item[id_key] = None
             return
         index = index or 0
         # Any other index already refers to a dataset of the combined chart
@@ -50,14 +75,17 @@ def _merge_datasets(options: dict, chart_options: dict, series: list):
 
     merged = [dict(dataset) for dataset in datasets]
     if offset:
-        ids = {dataset.get("id") for dataset in current}
         for dataset in merged:
-            if dataset.get("id") in ids:
-                # ECharts doesn't allow duplicate IDs
+            if _dataset_id(dataset.get("id")) in used_ids:
                 dataset["id"] = None
             if any(
                 dataset.get(key) is not None
-                for key in ("transform", "fromDatasetIndex", "fromTransformResult")
+                for key in (
+                    "transform",
+                    "fromDatasetIndex",
+                    "fromDatasetId",
+                    "fromTransformResult",
+                )
             ):
                 move(dataset, "fromDatasetIndex", "fromDatasetId")
         for item in series:

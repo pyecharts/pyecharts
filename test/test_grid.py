@@ -830,6 +830,99 @@ class TestGridComponent(unittest.TestCase):
         options = self._grid(by_id, by_id)
         self.assertEqual([d.get("id") for d in options["dataset"]], ["b", None])
 
+    def _id_bar(self, source, dataset_id, reference="same", index=None):
+        bar = self._dataset_bar(source)
+        bar.options["dataset"][0]["id"] = dataset_id
+        bar.options["series"][0].update(
+            datasetIndex=index,
+            datasetId=dataset_id if reference == "same" else reference,
+        )
+        return bar
+
+    @staticmethod
+    def _resolve(options, item, prefix):
+        # Like ECharts: the index comes first, and IDs are compared as strings
+        index = item.get(prefix + "Index")
+        if index is None and item.get(prefix + "Id") is not None:
+            ids = [str(d.get("id")) for d in options["dataset"]]
+            return options["dataset"][ids.index(str(item[prefix + "Id"]))]
+        return options["dataset"][index or 0]
+
+    def test_grid_datasets_with_the_same_id(self):
+        a, b = [["a", 1]], [["b", 2]]
+        for name, first_id, second in (
+            ("same ID", "x", self._id_bar(b, "x")),
+            ("number and text", 7, self._id_bar(b, "7")),
+            ("text and number", "7", self._id_bar(b, 7)),
+            ("integral float", 7, self._id_bar(b, 7.0)),
+            ("reference of another type", "7", self._id_bar(b, "7", 7)),
+            ("index and ID", "x", self._id_bar(b, "x", index=0)),
+            ("no reference", "x", self._id_bar(b, "x", None)),
+        ):
+            with self.subTest(name):
+                first = self._id_bar(a, first_id)
+                before = second.dump_options()
+                # The charts can be used again, also more than once in a Grid
+                for charts, sources in (
+                    ([first, second], [a, b]),
+                    ([first, second, second, first], [a, b, b, a]),
+                ):
+                    options = self._grid(*charts)
+                    self.assertEqual(
+                        [
+                            self._resolve(options, s, "dataset")["source"]
+                            for s in options["series"]
+                        ],
+                        sources,
+                    )
+                    ids = [d["id"] for d in options["dataset"] if d.get("id")]
+                    self.assertEqual(ids, [first_id])
+                self.assertEqual(second.dump_options(), before)
+
+    def test_grid_series_can_share_dataset_by_id(self):
+        a, b = [["a", 1]], [["b", 2]]
+        no_dataset = self._dataset_bar()
+        no_dataset.options["series"][0].update(datasetIndex=None, datasetId="x")
+        for name, second in (
+            ("no dataset", no_dataset),
+            ("empty dataset", self._id_bar(None, "x")),
+            ("other dataset", self._id_bar(b, "y", "x")),
+        ):
+            with self.subTest(name):
+                options = self._grid(self._id_bar(a, "x"), second)
+                dataset = self._resolve(options, options["series"][1], "dataset")
+                self.assertEqual(dataset["source"], a)
+
+    def test_grid_dataset_transforms_with_the_same_id(self):
+        a, b = [["a", 1]], [["b", 2]]
+        transform = [opts.DatasetTransformOpts(config={"dimension": 1, ">": 1})]
+
+        def chart(source):
+            bar = (
+                Bar()
+                .add_dataset(source=source)
+                .add_dataset(from_dataset_id="x", transform=transform)
+                .add_dataset(from_dataset_id="y", transform=transform)
+                .add_yaxis("s", None, dataset_index=None)
+            )
+            for dataset, dataset_id in zip(bar.options["dataset"], "xyz"):
+                dataset["id"] = dataset_id
+            bar.options["series"][0]["datasetId"] = "z"
+            return bar
+
+        second = chart(b)
+        for charts, sources in (
+            ([chart(a), second], [a, b]),
+            ([chart(a), second, second], [a, b, b]),
+        ):
+            options = self._grid(*charts)
+            for series, source in zip(options["series"], sources):
+                dataset = self._resolve(options, series, "dataset")
+                for _ in range(2):
+                    self.assertIsNone(dataset.get("source"))
+                    dataset = self._resolve(options, dataset, "fromDataset")
+                self.assertEqual(dataset["source"], source)
+
     def test_grid_dataset_as_dict(self):
         a, b = [["a", 1]], [["b", 2]]
         first, second = self._dataset_bar(a), self._dataset_bar(b)
