@@ -2,7 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Line
+from pyecharts.charts import Bar, Grid, Line
 
 
 class TestLineChart(unittest.TestCase):
@@ -195,3 +195,64 @@ class TestLineChart(unittest.TestCase):
         # line2/line3 无 chart 级 dataset，但 y_axis=None 仍应使 data=None
         self.assertEqual(line2.options.get("series")[0].get("data"), None)
         self.assertEqual(line3.options.get("series")[0].get("data"), None)
+
+    @staticmethod
+    def _line_on_second_axis(**kwargs):
+        return (
+            Line()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top", "id": "top"},
+                xaxis_data=["X", "Y", "Z"],
+            )
+            .add_yaxis("line", [3, 4, 5], xaxis_id="top", **kwargs)
+        )
+
+    def test_line_xaxis_id(self):
+        series = self._line_on_second_axis().options["series"][0]
+        self.assertEqual(series["data"], [["X", 3], ["Y", 4], ["Z", 5]])
+        # The index of the first axis would take precedence over the id
+        self.assertIsNone(series["xAxisIndex"])
+        self.assertEqual(series["xAxisId"], "top")
+
+    def test_line_unknown_xaxis_id(self):
+        c = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4], xaxis_id="host")
+        self.assertEqual(c.options["series"][0]["data"], [["A", 3], ["B", 4]])
+
+    def test_line_xaxis_id_in_grid(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("bar", [1, 2])
+        expected = {
+            # Grid gives the series the first axis of the line chart
+            False: [["A", 3], ["B", 4]],
+            True: [["X", 3], ["Y", 4], ["Z", 5]],
+        }
+        for is_control, data in expected.items():
+            with self.subTest(is_control_axis_index=is_control):
+                line = self._line_on_second_axis(yaxis_index=1)
+                grid = (
+                    Grid()
+                    .add(first, opts.GridOpts())
+                    .add(line, opts.GridOpts(), is_control_axis_index=is_control)
+                )
+                self.assertEqual(grid.options["series"][1]["data"], data)
+                # The line chart itself can still be used alone
+                self.assertEqual(
+                    line.options["series"][0]["data"], [["X", 3], ["Y", 4], ["Z", 5]]
+                )
+
+    def test_line_xaxis_id_overlap(self):
+        host = (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis={"id": "host"}, xaxis_data=["H", "I", "J"])
+            .add_yaxis("bar", [1, 2])
+        )
+        line = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4, 5], xaxis_id="host")
+        series = host.overlap(line).options["series"]
+        self.assertEqual(series[1]["data"], [["H", 3], ["I", 4], ["J", 5]])
+
+    def test_line_xaxis_id_keeps_edited_data_in_grid(self):
+        line = self._line_on_second_axis()
+        line.options["series"][0]["data"].pop()
+        grid = Grid().add(line, opts.GridOpts(), is_control_axis_index=True)
+        self.assertEqual(grid.options["series"][0]["data"], [["X", 3], ["Y", 4]])
