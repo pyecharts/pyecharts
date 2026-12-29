@@ -65,6 +65,18 @@ class TestRadarChart(unittest.TestCase):
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
 
+    def test_radar_legend_with_dict_items(self):
+        target = {"name": "Target", "value": [90, 75, 80]}
+        actual = {"name": "Actual", "value": [55, 50, 40]}
+        for first in (target, opts.RadarItem(**target)):
+            with self.subTest(first=first):
+                chart = Radar().add("", [first, actual])
+                self.assertEqual(
+                    chart.options["legend"][0]["data"], ["Target", "Actual"]
+                )
+                named = Radar().add("Sales", [first, actual])
+                self.assertEqual(named.options["legend"][0]["data"], ["Sales"])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_radar_options(self, fake_writer):
         c = (
