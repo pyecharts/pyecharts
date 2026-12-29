@@ -117,3 +117,20 @@ class TestParallelChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_parallel_axis_name_options(self):
+        c = Parallel().add_schema(
+            [
+                opts.ParallelAxisOpts(
+                    dim=0,
+                    name="price",
+                    name_location="start",
+                    name_gap=40,
+                    name_rotate=30,
+                )
+            ]
+        )
+        axis = c.get_options()["parallelAxis"][0]
+        self.assertEqual(axis["nameLocation"], "start")
+        self.assertEqual(axis["nameGap"], 40)
+        self.assertEqual(axis["nameRotate"], 30)
