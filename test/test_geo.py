@@ -16,6 +16,20 @@ class TestGeoChart(unittest.TestCase):
         chart.add("上海", [("A", 3), ("B", 5)], type_=ChartType.PIE)
         self.assertEqual(chart.options["legend"][0]["data"], ["A", "B"])
 
+    def test_geo_pie_preserves_custom_legend_entries(self):
+        for second in ({"name": "B", "icon": "diamond"}, "B"):
+            with self.subTest(second=second):
+                chart = Geo().add_schema()
+                chart.add("北京", [("A", 2), ("B", 4)], type_=ChartType.PIE)
+                entries = [{"name": "A", "icon": "circle"}, second]
+                chart.set_global_opts(legend_opts={"data": entries.copy()})
+
+                chart.add("上海", [], type_=ChartType.PIE)
+                self.assertEqual(chart.options["legend"][0]["data"], entries)
+
+                chart.add("广州", [("A", 3), ("B", 4), ("C", 5)], type_=ChartType.PIE)
+                self.assertEqual(chart.options["legend"][0]["data"], entries + ["C"])
+
     def test_empty_geo_series(self):
         for chart_type in (ChartType.SCATTER, ChartType.PIE):
             with self.subTest(chart_type=chart_type):

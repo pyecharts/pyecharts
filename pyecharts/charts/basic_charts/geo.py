@@ -209,12 +209,15 @@ class GeoChartBase(Chart):
                     "radius": radius,
                 }
             )
-            legend = set(self.options["legend"][0]["data"])
+            legend_names = {
+                entry.get("name") if isinstance(entry, dict) else entry
+                for entry in self.options["legend"][0]["data"]
+            }
             for item in data:
                 name = item.get("name")
-                if name is not None and name not in legend:
+                if name is not None and name not in legend_names:
                     self._append_legend(name)
-                    legend.add(name)
+                    legend_names.add(name)
 
         return self
 
