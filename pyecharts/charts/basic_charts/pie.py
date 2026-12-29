@@ -57,9 +57,8 @@ class Pie(Chart):
     ):
         if self.options.get("dataset") is not None:
             data = None
-            self.options.get("legend")[0].update(
-                data=[d[0] for d in self.options.get("dataset")[0].get("source")][1:]
-            )
+            # Let ECharts resolve item names from the dataset and encode.itemName.
+            self._use_auto_legend()
         else:
             if len(data_pair) > 0 and isinstance(data_pair[0], opts.PieItem):
                 data = data_pair

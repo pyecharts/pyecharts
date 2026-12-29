@@ -21,6 +21,7 @@ class Chart(Base):
             legend=[{"data": [], "selected": dict()}],
             tooltip=opts.TooltipOpts().opts,
         )
+        self._has_explicit_legend_data = False
         self._chart_type: Optional[str] = None
 
     def set_dark_mode(
@@ -101,7 +102,13 @@ class Chart(Base):
         return self
 
     def _append_legend(self, name):
-        self.options.get("legend")[0].get("data").append(name)
+        legend = self.options["legend"][0]
+        if "data" in legend:
+            legend["data"].append(name)
+
+    def _use_auto_legend(self):
+        if not self._has_explicit_legend_data:
+            self.options["legend"][0].pop("data", None)
 
     def _append_color(self, color: Optional[str]):
         if color:
@@ -148,6 +155,8 @@ class Chart(Base):
 
         if isinstance(legend_opts, opts.LegendOpts):
             legend_opts = legend_opts.opts
+        if legend_opts.get("data") is not None:
+            self._has_explicit_legend_data = True
         for _s in self.options["legend"]:
             # _s.update(legend_opts)
             _s.update(**{k: v for k, v in legend_opts.items() if v is not None})
@@ -242,13 +251,15 @@ class RectChart(Chart):
     def overlap(self, chart: Base):
         from .basic_charts.scatter import _IndexedScatterData
 
-        self.options.get("legend")[0].get("data").extend(
-            chart.options.get("legend")[0].get("data")
-        )
-        if self.options.get("legend")[0].get("selected") is not None:
-            self.options.get("legend")[0].get("selected").update(
-                chart.options.get("legend")[0].get("selected")
-            )
+        legend = self.options["legend"][0]
+        other = chart.options["legend"][0]
+        # An explicit list of series names would hide dataset-backed pie slices.
+        if "data" not in other:
+            self._use_auto_legend()
+        elif "data" in legend:
+            legend["data"].extend(other["data"])
+        if legend.get("selected") is not None:
+            legend["selected"].update(other.get("selected"))
         x_axes = self.options.get("xAxis") or []
         series = self.options.get("series")
         for item in chart.options.get("series"):
