@@ -71,7 +71,8 @@ class GeoChartBase(Chart):
         data = self._feed_data(data_pair, type_) if data_pair else data_pair
 
         self._append_color(color)
-        self._append_legend(series_name)
+        if type_ != ChartType.PIE or data:
+            self._append_legend(series_name)
 
         if type_ == ChartType.SCATTER:
             self.options.get("series").append(
@@ -194,7 +195,7 @@ class GeoChartBase(Chart):
             if not tooltip_opts:
                 tooltip_opts = {"formatter": "{b}: {c} ({d}%)"}
 
-            if not isinstance(data[0], opts.PieItem):
+            if data and not isinstance(data[0], opts.PieItem):
                 data = [{"name": n, "value": v} for n, v in data]
 
             self.options.get("series").append(

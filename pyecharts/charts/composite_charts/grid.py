@@ -4,6 +4,7 @@ from typing import Optional
 from ... import options as opts
 from ... import types
 from ...globals import ThemeType
+from ..basic_charts.heatmap import HeatMap
 from ..basic_charts.radar import Radar
 from ..basic_charts.scatter import _IndexedScatterData
 from ..chart import Base, Chart, RectChart
@@ -92,6 +93,10 @@ class Grid(Base):
                 for axis in axes:
                     if axis.get("gridIndex") is None:
                         axis["gridIndex"] = grid_index
+                if key == "yAxis" and is_control_axis_index:
+                    offset = len(self.options[key]) - len(axes)
+                    if offset and isinstance(chart, HeatMap):
+                        chart._bind_grid_yaxes(axes, offset)
 
             # Resolve the final global index against the assembled Grid axes.
             # A scatter series may have been overlapped onto another chart.
