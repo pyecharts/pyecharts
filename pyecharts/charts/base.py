@@ -80,7 +80,9 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return utils.remove_key_with_none_value(self.options)
+        return _use_first_xaxis_for_unknown_id(
+            utils.remove_key_with_none_value(self.options)
+        )
 
     def dump_options(self) -> str:
         return utils.replace_placeholder(
@@ -131,6 +133,41 @@ class Base(ChartMixin):
             self._render_cache[
                 "javascript"
             ] = self.load_javascript().load_javascript_contents()
+
+
+def _use_first_xaxis_for_unknown_id(options: dict) -> dict:
+    """
+    ECharts fails to draw a line whose `xAxisId` matches no axis. The options of
+    the chart keep the ID, as Overlap or Grid can still add the axis later.
+    """
+    if not isinstance(options, dict):
+        return options
+    result = dict(options)
+    # Timeline keeps the options of its charts one level deeper.
+    if isinstance(options.get("baseOption"), dict):
+        result["baseOption"] = _use_first_xaxis_for_unknown_id(options["baseOption"])
+        result["options"] = [
+            _use_first_xaxis_for_unknown_id(o) for o in options.get("options") or []
+        ]
+        return result
+    axes, series = options.get("xAxis"), options.get("series")
+    if not axes or not isinstance(series, list):
+        return result
+    axes = axes if isinstance(axes, list) else [axes]
+    # ECharts compares IDs as strings.
+    ids = {str(a["id"]) for a in axes if isinstance(a, dict) and "id" in a}
+
+    def is_unresolved(item) -> bool:
+        if not isinstance(item, dict) or item.get("type") != "line":
+            return False
+        if item.get("xAxisId") is None or item.get("xAxisIndex") is not None:
+            return False
+        return str(item["xAxisId"]) not in ids
+
+    result["series"] = [
+        {**item, "xAxisIndex": 0} if is_unresolved(item) else item for item in series
+    ]
+    return result
 
 
 def default(o):

@@ -1,8 +1,11 @@
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Grid, Line
+from pyecharts.charts import Bar, Grid, Line, Timeline
+from pyecharts.charts.basic_charts.scatter import _same_data
 
 
 class TestLineChart(unittest.TestCase):
@@ -218,6 +221,79 @@ class TestLineChart(unittest.TestCase):
     def test_line_unknown_xaxis_id(self):
         c = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4], xaxis_id="host")
         self.assertEqual(c.options["series"][0]["data"], [["A", 3], ["B", 4]])
+        # ECharts can't draw an unknown ID, so the output uses the first axis
+        charts = {
+            "line": c,
+            "grid": Grid().add(c, opts.GridOpts(), is_control_axis_index=True),
+            "overlap": Bar().add_xaxis(["A", "B"]).overlap(c),
+        }
+        for name, chart in charts.items():
+            with self.subTest(chart=name):
+                self.assertEqual(chart.get_options()["series"][-1]["xAxisIndex"], 0)
+                self.assertIn('"xAxisIndex": 0', chart.dump_options())
+        frame = Timeline().add(c, "1").get_options()["options"][0]
+        self.assertEqual(frame["series"][0]["xAxisIndex"], 0)
+        # Rendering must not fix the axis: Overlap can still resolve the ID
+        self.assertIsNone(c.options["series"][0]["xAxisIndex"])
+        host = self._line_host().overlap(c).get_options()["series"][1]
+        self.assertEqual(host["data"], [["H", 3], ["I", 4]])
+        self.assertNotIn("xAxisIndex", host)
+
+    def test_line_known_xaxis_id_output(self):
+        series = self._line_on_second_axis().get_options()["series"][0]
+        self.assertNotIn("xAxisIndex", series)
+        # ECharts also matches a number with the same ID as a string
+        c = Line().add_xaxis(["A"]).extend_axis(xaxis={"id": 7}, xaxis_data=["X"])
+        c.add_yaxis("line", [1], xaxis_id="7")
+        self.assertNotIn("xAxisIndex", c.get_options()["series"][0])
+
+    @staticmethod
+    def _line_host():
+        return (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis={"id": "host"}, xaxis_data=["H", "I", "J"])
+            .add_yaxis("bar", [1, 2])
+        )
+
+    def _compose_with_host(self, y_axis):
+        line = Line().add_xaxis(["A", "B"]).add_yaxis("line", y_axis, xaxis_id="host")
+        overlap = self._line_host().overlap(line)
+        grid = Grid().add(overlap, opts.GridOpts(), is_control_axis_index=True)
+        return [c.options["series"][1]["data"] for c in (overlap, grid)]
+
+    def test_line_xaxis_id_numpy_nan(self):
+        y_axis = [np.float32(3), np.float32("nan"), np.float32(5)]
+        for data in self._compose_with_host(y_axis):
+            self.assertEqual([row[0] for row in data], ["H", "I", "J"])
+            self.assertEqual(data[2][1], 5)
+
+    def test_line_xaxis_id_numpy_arrays(self):
+        y_axis = [np.array([1, 2]), np.array([3, np.nan]), np.array([5, 6])]
+        for data in self._compose_with_host(y_axis):
+            self.assertEqual([row[0] for row in data], ["H", "I", "J"])
+
+    def test_same_data_numpy(self):
+        class Incomparable:
+            def __eq__(self, other):
+                raise ValueError
+
+        for same, left, right in (
+            (True, np.float32("nan"), np.float32("nan")),
+            (True, float("nan"), float("nan")),
+            (True, np.array([1, np.nan]), np.array([1, np.nan])),
+            (True, (np.array([1]),), (np.array([1]),)),
+            (False, np.float32(1), np.float32(2)),
+            (False, np.float32("nan"), np.float32(1)),
+            (False, np.float32(1), np.float64(1)),
+            (False, np.array([1, 2]), np.array([1, 3])),
+            (False, np.array([1, 2]), np.array([[1, 2]])),
+            (False, np.array([1]), np.array([1.0])),
+            (False, Incomparable(), Incomparable()),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertIs(_same_data(left, right, same_nan=True), same)
+        self.assertFalse(_same_data(np.float32("nan"), np.float32("nan")))
 
     def test_line_xaxis_id_in_grid(self):
         first = Bar().add_xaxis(["P", "Q"]).add_yaxis("bar", [1, 2])
