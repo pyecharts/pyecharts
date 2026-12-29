@@ -1,4 +1,5 @@
 import unittest
+from itertools import permutations
 from unittest.mock import patch
 
 import numpy as np
@@ -6,6 +7,7 @@ import numpy as np
 from pyecharts import options as opts
 from pyecharts.charts import Bar, EffectScatter, Grid, Line, Scatter, Timeline
 from pyecharts.charts.basic_charts.scatter import _same_data
+from pyecharts.commons.utils import find_axis_index
 
 
 class TestLineChart(unittest.TestCase):
@@ -249,8 +251,9 @@ class TestLineChart(unittest.TestCase):
         labels, values = ["X", "Y", "Z"], [3, 4, 5]
         expected = [["X", 3], ["Y", 4], ["Z", 5]]
         for chart_type in (Line, Scatter, EffectScatter):
-            for axis_id, xaxis_id in ((7, "7"), ("7", 7)):
-                with self.subTest(chart=chart_type.__name__, axis_id=axis_id):
+            for axis_id, xaxis_id in permutations((7, 7.0, "7", np.float32(7)), 2):
+                names = {"axis_id": repr(axis_id), "xaxis_id": repr(xaxis_id)}
+                with self.subTest(chart=chart_type.__name__, **names):
                     axis = {"xaxis": {"id": axis_id}, "xaxis_data": labels}
                     alone = chart_type().add_xaxis(["A", "B"]).extend_axis(**axis)
                     alone.add_yaxis("s", values, xaxis_id=xaxis_id)
@@ -264,6 +267,13 @@ class TestLineChart(unittest.TestCase):
                         self.assertEqual(series["data"], expected)
                         if chart_type is Line:
                             self.assertEqual(series["xAxisIndex"], 1)
+
+    def test_find_axis_index(self):
+        axes = [None, {"id": "7.0"}, {"id": 1.5}, {"id": 7}, {}]
+        ids = (("7.0", 1), (1.5, 2), ("1.5", 2), (7.0, 3), ("7", 3), ("8", None))
+        for axis_id, index in ids + ((float("nan"), None), (float("inf"), None)):
+            with self.subTest(axis_id=axis_id):
+                self.assertEqual(find_axis_index(axes, axis_id), index)
 
     def test_line_xaxis_id_in_timeline(self):
         def line(**kwargs):
