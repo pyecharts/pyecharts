@@ -3,6 +3,7 @@ from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import Geo
+from pyecharts.exceptions import NonexistentCoordinatesException
 from pyecharts.faker import Faker
 from pyecharts.globals import ChartType, SymbolType
 
@@ -442,3 +443,17 @@ class TestGeoChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_geo_lines_nonexistent_coord(self):
+        for pair in (("上海", "NOPE"), ("NOPE", "上海")):
+            with self.subTest(pair=pair):
+                data = [pair, ("上海", "北京")]
+                with self.assertRaises(NonexistentCoordinatesException):
+                    Geo().add("s", data, type_=ChartType.LINES)
+
+                c = Geo(is_ignore_nonexistent_coord=True)
+                c.add("s", data, type_=ChartType.LINES)
+                self.assertEqual(
+                    [d["name"] for d in c.options["series"][0]["data"]],
+                    ["上海->北京"],
+                )
