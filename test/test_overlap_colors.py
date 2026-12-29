@@ -1,6 +1,7 @@
 import unittest
 from pyecharts.charts import Bar, Line
 
+
 class TestOverlapColors(unittest.TestCase):
     def test_overlap_keeps_source_colors(self):
         bar = Bar().add_xaxis(["a"]).add_yaxis("bar", [1])
