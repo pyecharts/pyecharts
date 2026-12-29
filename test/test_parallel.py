@@ -134,3 +134,21 @@ class TestParallelChart(unittest.TestCase):
         self.assertEqual(axis["nameLocation"], "start")
         self.assertEqual(axis["nameGap"], 40)
         self.assertEqual(axis["nameRotate"], 30)
+
+    def test_parallel_axis_name_options_inherit_default(self):
+        shared = {"nameLocation": "start", "nameGap": 49, "nameRotate": 45}
+        c = Parallel().add_schema(
+            [
+                opts.ParallelAxisOpts(0, name="price"),
+                opts.ParallelAxisOpts(1, name_location="end", name_gap=15),
+            ],
+            parallel_opts={"parallelAxisDefault": shared},
+        )
+        options = c.get_options()
+        self.assertEqual(options["parallel"]["parallelAxisDefault"], shared)
+        inherited, explicit = options["parallelAxis"]
+        # Options that are left out must not override the shared ones
+        for key in shared:
+            self.assertNotIn(key, inherited)
+        self.assertEqual(explicit["nameLocation"], "end")
+        self.assertEqual(explicit["nameGap"], 15)

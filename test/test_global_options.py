@@ -321,8 +321,6 @@ class TestGlobalOptions(unittest.TestCase):
             "dim": 1,
             "parallelIndex": 0,
             "realtime": True,
-            "nameLocation": "end",
-            "nameGap": 15,
             "inverse": False,
             "scale": False,
             "logBase": 10,
