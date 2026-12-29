@@ -36,7 +36,9 @@ class Calendar(Chart):
         **other_calendar_opts,
     ):
         if calendar_opts:
-            self.options.setdefault("calendar", []).extend(
+            if not self.options.get("calendar"):
+                self.options["calendar"] = []
+            self.options["calendar"].extend(
                 calendar_opts if isinstance(calendar_opts, list) else [calendar_opts]
             )
 

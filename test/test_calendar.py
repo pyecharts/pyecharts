@@ -9,6 +9,16 @@ from pyecharts.charts import Calendar
 
 
 class TestCalendarChart(unittest.TestCase):
+    def test_calendar_add_after_reset_to_none(self):
+        first = {"range": "2024"}
+        second = {"range": "2025"}
+        for value, expected in [(first, [first]), ([first, second], [first, second])]:
+            with self.subTest(calendar_opts=value):
+                chart = Calendar()
+                chart.options["calendar"] = None
+                chart.add("year", [["2024-01-01", 1]], calendar_opts=value)
+                self.assertEqual(json.loads(chart.dump_options())["calendar"], expected)
+
     def test_calendar_list_preserves_series_indices(self):
         calendars = [opts.CalendarOpts(range_="2024"), {"range": "2025"}]
         chart = (
