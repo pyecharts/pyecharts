@@ -1,8 +1,9 @@
+import copy
 import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Grid, Line, Radar, Geo, Map
+from pyecharts.charts import Bar, Grid, Line, Radar, Geo, Map, Scatter
 from pyecharts.globals import ThemeType, ChartType
 from pyecharts.faker import Faker
 
@@ -721,3 +722,117 @@ class TestGridComponent(unittest.TestCase):
         self.assertEqual(grid.width, "600px")
         self.assertEqual(grid.height, "500px")
         self.assertEqual(grid.get_options()["backgroundColor"], "#eee")
+
+    @staticmethod
+    def _dataset_bar(*sources, **kwargs):
+        bar = Bar()
+        for source in sources:
+            bar.add_dataset(source=source)
+        return bar.add_yaxis("s", None, **kwargs)
+
+    @staticmethod
+    def _grid(*charts):
+        grid = Grid()
+        for chart in charts:
+            grid.add(chart, grid_opts=opts.GridOpts())
+        return grid.get_options()
+
+    @staticmethod
+    def _series_sources(options):
+        return [
+            options["dataset"][s.get("datasetIndex") or 0].get("source")
+            for s in options["series"]
+        ]
+
+    def test_grid_keeps_dataset_of_each_chart(self):
+        # Issue #1775
+        a, b, c = [["a", 1]], [["b", 2]], [["c", 3]]
+        for charts, expected in (
+            ([self._dataset_bar(a), self._dataset_bar(b)], [a, b]),
+            (
+                [self._dataset_bar(a), self._dataset_bar(b, c, dataset_index=1)],
+                [a, c],
+            ),
+            (
+                [self._dataset_bar(a), self._dataset_bar(b), self._dataset_bar(c)],
+                [a, b, c],
+            ),
+            # Scatter has no dataset index of its own
+            (
+                [
+                    Scatter().add_dataset(source=a).add_yaxis("s", []),
+                    Scatter().add_dataset(source=b).add_yaxis("s", []),
+                ],
+                [a, b],
+            ),
+        ):
+            with self.subTest(expected=expected):
+                before = [chart.dump_options() for chart in charts]
+                # The charts can be used again
+                for _ in range(2):
+                    self.assertEqual(
+                        self._series_sources(self._grid(*charts)), expected
+                    )
+                self.assertEqual([chart.dump_options() for chart in charts], before)
+
+    def test_grid_dataset_of_second_chart_only(self):
+        source = [["b", 2]]
+        first = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+        options = self._grid(first, self._dataset_bar(source))
+        self.assertEqual(options["dataset"], [{"source": source}])
+        self.assertEqual(options["series"][0]["data"], [1])
+        self.assertEqual(options["series"][1]["datasetIndex"], 0)
+
+    def test_grid_charts_can_still_share_datasets(self):
+        a, b = [["a", 1]], [["b", 2]]
+        for name, second, expected in (
+            ("no dataset", self._dataset_bar(), a),
+            ("no dataset, with index", self._dataset_bar(dataset_index=1), b),
+            ("empty dataset", self._dataset_bar(None), a),
+            ("empty dataset, with index", self._dataset_bar(None, dataset_index=1), b),
+            ("index of the first chart", self._dataset_bar(a, dataset_index=1), b),
+        ):
+            with self.subTest(name):
+                options = self._grid(self._dataset_bar(a, b), second)
+                self.assertEqual(self._series_sources(options), [a, expected])
+
+    def test_grid_keeps_dataset_transforms(self):
+        a, b = [["a", 1]], [["b", 2]]
+        transform = opts.DatasetTransformOpts(config={"dimension": 1, ">": 1})
+        second = (
+            Bar()
+            .add_dataset(source=b)
+            .add_dataset(transform=[transform])
+            .add_dataset(from_dataset_index=1, from_transform_result=1)
+            .add_dataset(from_dataset_id="other", transform=[transform])
+            .add_yaxis("s", None, dataset_index=2)
+        )
+        options = self._grid(self._dataset_bar(a), second)
+        self.assertEqual(
+            [d.get("fromDatasetIndex") for d in options["dataset"]],
+            [None, None, 1, 2, None],
+        )
+        self.assertEqual(options["series"][1]["datasetIndex"], 3)
+
+    def test_grid_dataset_id_and_series_data(self):
+        a, b = [["a", 1]], [["b", 2]]
+        by_id = Line().add_dataset(source=b).add_yaxis("s", None)
+        by_id.options["dataset"][0]["id"] = "b"
+        by_id.options["series"][0]["datasetId"] = "b"
+        with_data = Line().add_xaxis(["b"]).add_yaxis("s", [2]).add_dataset(source=b)
+        options = self._grid(self._dataset_bar(a), by_id, with_data)
+        self.assertEqual(len(options["dataset"]), 3)
+        self.assertEqual(options["series"][1]["datasetId"], "b")
+        for series in options["series"][1:]:
+            self.assertNotIn("datasetIndex", series)
+
+        # The same chart twice: ECharts doesn't allow duplicate IDs
+        options = self._grid(by_id, by_id)
+        self.assertEqual([d.get("id") for d in options["dataset"]], ["b", None])
+
+    def test_grid_dataset_as_dict(self):
+        a, b = [["a", 1]], [["b", 2]]
+        first, second = self._dataset_bar(a), self._dataset_bar(b)
+        for chart in (first, second):
+            chart.options["dataset"] = chart.options["dataset"][0]
+        self.assertEqual(self._series_sources(self._grid(first, second)), [a, b])

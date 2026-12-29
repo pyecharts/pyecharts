@@ -5,6 +5,67 @@ from ..globals import RenderType, ThemeType, ToolTipFormatterType
 from ..types import Optional, Sequence
 
 
+def _merge_datasets(options: dict, chart_options: dict, series: list):
+    """
+    Add the datasets of a chart to the options of the chart or Grid it is put in.
+
+    Args:
+        options (dict): Options of the combined chart, updated in place.
+        chart_options (dict): Options of the added chart, left unchanged.
+        series (list): Copies of the series of the added chart, updated in place.
+    """
+
+    def as_list(datasets) -> list:
+        if datasets is None:
+            return []
+        return [datasets] if isinstance(datasets, dict) else list(datasets)
+
+    def is_empty(dataset: dict) -> bool:
+        # add_dataset() without data only says that the data is in another chart
+        keys = (
+            "source",
+            "transform",
+            "fromDatasetIndex",
+            "fromDatasetId",
+            "fromTransformResult",
+        )
+        return all(dataset.get(key) is None for key in keys)
+
+    datasets = as_list(chart_options.get("dataset"))
+    if all(is_empty(dataset) for dataset in datasets):
+        return
+
+    current = as_list(options.get("dataset"))
+    offset = len(current)
+
+    def move(item: dict, index_key: str, id_key: str):
+        # ECharts uses the first dataset if there is neither an index nor an ID
+        index = item.get(index_key)
+        if index is None and item.get(id_key) is not None:
+            return
+        index = index or 0
+        # Any other index already refers to a dataset of the combined chart
+        if index in range(len(datasets)) and not is_empty(datasets[int(index)]):
+            item[index_key] = index + offset
+
+    merged = [dict(dataset) for dataset in datasets]
+    if offset:
+        ids = {dataset.get("id") for dataset in current}
+        for dataset in merged:
+            if dataset.get("id") in ids:
+                # ECharts doesn't allow duplicate IDs
+                dataset["id"] = None
+            if any(
+                dataset.get(key) is not None
+                for key in ("transform", "fromDatasetIndex", "fromTransformResult")
+            ):
+                move(dataset, "fromDatasetIndex", "fromDatasetId")
+        for item in series:
+            if item.get("data") is None:
+                move(item, "datasetIndex", "datasetId")
+    options["dataset"] = current + merged
+
+
 class Chart(Base):
     def __init__(
         self,
@@ -258,6 +319,7 @@ class RectChart(Chart):
                 item["data"] = data.for_axes(
                     x_axes, item.get("xAxisIndex"), item.get("xAxisId")
                 )
+        _merge_datasets(self.options, chart.options, series)
         self.options.get("series").extend(series)
         self.js_dependencies.add(*chart.js_dependencies.items)
         # to merge colors of chart
