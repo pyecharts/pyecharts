@@ -189,6 +189,14 @@ class TestTimeLine(unittest.TestCase):
 
     def test_timeline_shows_no_components_of_other_frames(self):
         timelines = {
+            "fewer bar series": [
+                Bar().add_xaxis(["a"]).add_yaxis("x", [1]).add_yaxis("y", [2]),
+                Bar().add_xaxis(["a"]).add_yaxis("x", [3]),
+            ],
+            "more bar series in the last chart": [
+                Bar().add_xaxis(["a"]).add_yaxis("x", [1]),
+                Bar().add_xaxis(["a"]).add_yaxis("x", [2]).add_yaxis("y", [3]),
+            ],
             "3 and 2 axes": [
                 get_parallel_chart("speed power weight"),
                 get_parallel_chart("depth height"),
@@ -254,6 +262,22 @@ class TestTimeLine(unittest.TestCase):
 
     def test_timeline_replaces_nothing_for_other_charts(self):
         self.assertNotIn("replaceMerge", self.tl.options["baseOption"]["timeline"])
+
+    def test_timeline_preserves_custom_replacements_for_bar_charts(self):
+        for custom in ("legend", ["legend"], ["legend", "series"]):
+            with self.subTest(custom=custom):
+                tl = Timeline()
+                tl.options["baseOption"]["timeline"]["replaceMerge"] = custom
+                tl.add(Bar().add_xaxis(["a"]).add_yaxis("x", [1]), "first")
+                tl.add(
+                    Bar().add_xaxis(["a"]).add_yaxis("x", [2]).add_yaxis("y", [3]),
+                    "second",
+                )
+                tl.add(Bar().add_xaxis(["a"]).add_yaxis("x", [4]), "third")
+                self.assertEqual(
+                    tl.options["baseOption"]["timeline"]["replaceMerge"],
+                    ["legend", "series"],
+                )
 
     def test_default_label(self):
         self.assertEqual(
