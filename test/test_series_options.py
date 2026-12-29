@@ -5,6 +5,7 @@ from pyecharts.options.series_options import (
     AnimationOpts,
     LabelOpts,
     ItemStyleOpts,
+    LineStyleOpts,
     MarkPointItem,
     MarkLineItem,
     MarkLineOpts,
@@ -183,10 +184,30 @@ class TestSeriesOptions(unittest.TestCase):
         option = MinorSplitLineOpts()
         expected = {
             "show": False,
-            "width": 1,
-            "type": "solid",
+            "lineStyle": {"width": 1, "type": "solid"},
         }
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
+
+    def test_minor_split_line_options_line_style(self):
+        option = MinorSplitLineOpts(is_show=True, width=3, type_="dashed", opacity=0.5)
+        expected = {
+            "show": True,
+            "lineStyle": {"width": 3, "type": "dashed", "opacity": 0.5},
+        }
+        self.assertEqual(expected, remove_key_with_none_value(option.opts))
+
+    def test_minor_split_line_options_linestyle_opts_first(self):
+        linestyle_opts = LineStyleOpts(is_show=True, color="red", width=2)
+        for style in (linestyle_opts, {"show": True, "color": "red", "width": 2}):
+            with self.subTest(style=type(style).__name__):
+                option = MinorSplitLineOpts(
+                    width=3, type_="dashed", linestyle_opts=style
+                )
+                self.assertEqual(
+                    {"show": True, "color": "red", "width": 2, "type": "dashed"},
+                    remove_key_with_none_value(option.opts)["lineStyle"],
+                )
+        self.assertIsNone(linestyle_opts.opts["type"])
 
     def test_area_color_in_item_styles(self):
         op = ItemStyleOpts(area_color="red")
