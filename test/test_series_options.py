@@ -1,6 +1,9 @@
+import json
 import unittest
 
+from pyecharts.charts import Line
 from pyecharts.commons.utils import remove_key_with_none_value
+from pyecharts.options.global_options import AxisOpts
 from pyecharts.options.series_options import (
     AnimationOpts,
     LabelOpts,
@@ -182,11 +185,7 @@ class TestSeriesOptions(unittest.TestCase):
 
     def test_minor_split_line_options_remove_none(self):
         option = MinorSplitLineOpts()
-        expected = {
-            "show": False,
-            "lineStyle": {"width": 1, "type": "solid"},
-        }
-        self.assertEqual(expected, remove_key_with_none_value(option.opts))
+        self.assertEqual({"show": False}, remove_key_with_none_value(option.opts))
 
     def test_minor_split_line_options_line_style(self):
         option = MinorSplitLineOpts(is_show=True, width=3, type_="dashed", opacity=0.5)
@@ -195,6 +194,25 @@ class TestSeriesOptions(unittest.TestCase):
             "lineStyle": {"width": 3, "type": "dashed", "opacity": 0.5},
         }
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
+
+    def test_minor_split_line_options_keep_the_theme(self):
+        # Only values that are set may override the line style of a theme
+        color = {"color": "red"}
+        cases = [
+            ({}, None),
+            ({"width": 1, "type_": "solid"}, {"width": 1, "type": "solid"}),
+            ({"linestyle_opts": color}, color),
+            ({"linestyle_opts": LineStyleOpts(color="red")}, {"show": False, **color}),
+            ({"width": 1, "linestyle_opts": color}, {"width": 1, **color}),
+        ]
+        for kwargs, expected in cases:
+            with self.subTest(kwargs=list(kwargs)):
+                option = MinorSplitLineOpts(is_show=True, **kwargs)
+                line = Line().set_global_opts(
+                    yaxis_opts=AxisOpts(minor_split_line_opts=option)
+                )
+                y_axis = json.loads(line.dump_options_with_quotes())["yAxis"][0]
+                self.assertEqual(expected, y_axis["minorSplitLine"].get("lineStyle"))
 
     def test_minor_split_line_options_linestyle_opts_first(self):
         linestyle_opts = LineStyleOpts(is_show=True, color="red", width=2)
