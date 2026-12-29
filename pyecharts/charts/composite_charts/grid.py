@@ -104,7 +104,9 @@ class Grid(Base):
             for item in series:
                 data = item.get("data")
                 if isinstance(data, _IndexedScatterData):
-                    item["data"] = data.for_grid(x_axes, item.get("xAxisIndex"))
+                    item["data"] = data.for_grid(
+                        x_axes, item.get("xAxisIndex"), item.get("xAxisId")
+                    )
             self._grow_grid_index += 1
 
         if self._axis_index > 0:

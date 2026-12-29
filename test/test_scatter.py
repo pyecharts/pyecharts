@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import Bar, Grid, Scatter
+from pyecharts.charts.basic_charts import scatter as scatter_mod
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -506,3 +507,134 @@ class TestScatterChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_scatter_overlap_preserves_reordered_host_categories(self):
+        for kwargs in ({"xaxis_index": 1}, {"xaxis_id": "target"}):
+            with self.subTest(kwargs=kwargs):
+                host = (
+                    Bar()
+                    .add_xaxis(["P", "Q"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["B", "A"],
+                    )
+                    .add_yaxis("host", [1, 2])
+                )
+                child = (
+                    Scatter()
+                    .add_xaxis(["A", "B"])
+                    .extend_axis(
+                        xaxis={"type": "category", "id": "target", "position": "top"},
+                        xaxis_data=["A", "B"],
+                    )
+                    .add_yaxis("points", [3, 4], **kwargs)
+                )
+                standalone = child.dump_options()
+                host.overlap(child)
+                self.assertEqual(
+                    json.loads(host.dump_options())["series"][1]["data"],
+                    [["A", 3], ["B", 4]],
+                )
+                grid = Grid().add(host, opts.GridOpts(), is_control_axis_index=True)
+                self.assertEqual(
+                    json.loads(grid.dump_options())["series"][1]["data"],
+                    [["A", 3], ["B", 4]],
+                )
+                host.options["series"][1]["data"][0][1] = 99
+                self.assertEqual(child.dump_options(), standalone)
+
+    def test_scatter_compatible_x_labels_fast_path_and_exact_types(self):
+        class _IntSubclass(int):
+            pass
+
+        child = (
+            Scatter()
+            .add_xaxis(["P", "Q"])
+            .extend_axis(
+                xaxis=opts.AxisOpts(),
+                xaxis_data=[1, True, 1.0, "1", None],
+            )
+            .add_yaxis("points", [10, 20, 30, 40, 50], xaxis_index=1)
+        )
+        indexed = child.options["series"][0]["data"]
+        reordered = [None, "1", 1.0, True, 1]
+        with patch.object(
+            scatter_mod, "_same_data", wraps=scatter_mod._same_data
+        ) as same_spy:
+            self.assertTrue(indexed._has_compatible_x_labels(reordered))
+            self.assertEqual(same_spy.call_count, 0)
+
+        # Distinct exact scalar types (e.g. 1 vs True / 1.0 / "1") must not match.
+        self.assertFalse(indexed._has_compatible_x_labels([True, 1.0, "1", None]))
+
+        # Unhashable, JsCode, subclass, and NaN labels must use _same_data fallback.
+        fallback_items = [
+            {"value": "A"},
+            ["B"],
+            JsCode("'C'"),
+            _IntSubclass(1),
+        ]
+        fallback_chart = (
+            Scatter()
+            .add_xaxis(["P"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=fallback_items)
+            .add_yaxis("fallback", [1, 2, 3, 4], xaxis_index=1)
+        )
+        fallback_data = fallback_chart.options["series"][0]["data"]
+        reordered_fallback = [
+            _IntSubclass(1),
+            JsCode("'C'"),
+            ["B"],
+            {"value": "A"},
+        ]
+        with patch.object(
+            scatter_mod, "_same_data", wraps=scatter_mod._same_data
+        ) as same_spy:
+            self.assertTrue(fallback_data._has_compatible_x_labels(reordered_fallback))
+            self.assertGreater(same_spy.call_count, 0)
+
+        # NaN must not match a distinct NaN instance.
+        nan_chart = (
+            Scatter()
+            .add_xaxis(["P"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=[float("nan")])
+            .add_yaxis("nan", [1], xaxis_index=1)
+        )
+        nan_data = nan_chart.options["series"][0]["data"]
+        self.assertFalse(nan_data._has_compatible_x_labels([float("nan")]))
+
+        # Exact int subclass must not match plain int in fast path.
+        int_chart = (
+            Scatter()
+            .add_xaxis(["P"])
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=[1])
+            .add_yaxis("int", [1], xaxis_index=1)
+        )
+        int_data = int_chart.options["series"][0]["data"]
+        self.assertFalse(int_data._has_compatible_x_labels([_IntSubclass(1)]))
+
+    def test_scatter_large_input_overlap_and_grid_fast_path(self):
+        n = 10_000
+        labels = [f"cat-{i}" for i in range(n)]
+        host = (
+            Bar()
+            .add_xaxis(labels)
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=labels)
+            .add_yaxis("bar", [1] * n)
+        )
+        child = (
+            Scatter()
+            .add_xaxis(labels)
+            .extend_axis(xaxis=opts.AxisOpts(), xaxis_data=labels)
+            .add_yaxis("scatter", list(range(n)), xaxis_index=1)
+        )
+        indexed = child.options["series"][0]["data"]
+        with patch.object(
+            scatter_mod, "_same_data", wraps=scatter_mod._same_data
+        ) as same_spy:
+            self.assertTrue(indexed._has_compatible_x_labels(labels))
+            self.assertEqual(same_spy.call_count, 0)
+        host.overlap(child)
+        self.assertEqual(len(host.options["series"][1]["data"]), n)
+        grid = Grid().add(child, opts.GridOpts(), is_control_axis_index=True)
+        self.assertEqual(len(grid.options["series"][0]["data"]), n)

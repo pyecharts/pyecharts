@@ -240,6 +240,8 @@ class RectChart(Chart):
         return self
 
     def overlap(self, chart: Base):
+        from .basic_charts.scatter import _IndexedScatterData
+
         self.options.get("legend")[0].get("data").extend(
             chart.options.get("legend")[0].get("data")
         )
@@ -247,7 +249,16 @@ class RectChart(Chart):
             self.options.get("legend")[0].get("selected").update(
                 chart.options.get("legend")[0].get("selected")
             )
-        self.options.get("series").extend(chart.options.get("series"))
+        x_axes = self.options.get("xAxis") or []
+        series = self.options.get("series")
+        for item in chart.options.get("series"):
+            data = item.get("data")
+            if isinstance(data, _IndexedScatterData):
+                item = item.copy()
+                item["data"] = data.for_axes(
+                    x_axes, item.get("xAxisIndex"), item.get("xAxisId")
+                )
+            series.append(item)
         self.js_dependencies.add(*chart.js_dependencies.items)
         # to merge colors of chart
         chart_colors = chart.options.get("color")

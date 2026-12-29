@@ -6,6 +6,8 @@ from ...charts.chart import RectChart
 from ...commons.utils import JsCode
 from ...globals import ChartType
 
+_EXACT_SCALAR_TYPES = (str, int, float, bool, type(None))
+
 
 def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
     if len(x_axis) == 0:
@@ -40,21 +42,89 @@ def _same_data(left, right) -> bool:
 class _IndexedScatterData(list):
     """Keep untruncated Y values with the series across overlap and Grid copies."""
 
-    def __init__(self, x_axis: types.Sequence, y_axis: types.Sequence):
-        super().__init__(_pair_data(x_axis, y_axis))
+    def __init__(
+        self,
+        x_axis: types.Sequence,
+        y_axis: types.Sequence,
+        pair_fn=_pair_data,
+    ):
+        self._pair_fn = pair_fn
         # Attributes are not part of the list serialized to ECharts.
-        self._y_axis = list(y_axis)
+        self._y_axis = deepcopy(list(y_axis))
+        super().__init__(pair_fn(x_axis, deepcopy(self._y_axis)))
         # Point rows can also be edited in place through chart.options.
         self._original_data = deepcopy(list(self))
 
-    def for_grid(self, axes: list, index: int) -> types.Sequence:
+    def _resolve_axis_data(
+        self,
+        axes: list,
+        index: types.Optional[types.Numeric],
+        axis_id: types.Optional[types.Numeric] = None,
+    ):
+        if index is None and axis_id is not None:
+            index = next(
+                (
+                    i
+                    for i, axis in enumerate(axes)
+                    if axis is not None and axis.get("id") == axis_id
+                ),
+                None,
+            )
+        is_valid_index = isinstance(index, int) and not isinstance(index, bool)
+        if is_valid_index and 0 <= index < len(axes):
+            axis = axes[index]
+            if axis is not None:
+                return axis.get("data")
+        return None
+
+    def _has_compatible_x_labels(self, values: types.Sequence) -> bool:
+        if len(self) == 0 or len(self) != len(self._y_axis) or len(values) == 0:
+            return False
+        scalar_candidates = set()
+        fallback_candidates = []
+        for candidate in values:
+            candidate_type = type(candidate)
+            if candidate_type in _EXACT_SCALAR_TYPES and candidate == candidate:
+                scalar_candidates.add((candidate_type, candidate))
+            else:
+                fallback_candidates.append(candidate)
+        for row in self:
+            if not isinstance(row, list) or len(row) < 2:
+                return False
+            label = row[0]
+            label_type = type(label)
+            if label_type in _EXACT_SCALAR_TYPES and label == label:
+                if (label_type, label) not in scalar_candidates:
+                    return False
+            elif not any(_same_data(label, c) for c in fallback_candidates):
+                return False
+        return True
+
+    def for_axes(
+        self,
+        axes: list,
+        index: types.Optional[types.Numeric],
+        axis_id: types.Optional[types.Numeric] = None,
+    ) -> types.Sequence:
+        if not _same_data(self, self._original_data):
+            return deepcopy(self)
+        values = self._resolve_axis_data(axes, index, axis_id)
+        if values is not None and not self._has_compatible_x_labels(values):
+            return _IndexedScatterData(values, self._y_axis, pair_fn=self._pair_fn)
+        return deepcopy(self)
+
+    def for_grid(
+        self,
+        axes: list,
+        index: types.Optional[types.Numeric],
+        axis_id: types.Optional[types.Numeric] = None,
+    ) -> types.Sequence:
         if not _same_data(self, self._original_data):
             return self
-        if isinstance(index, int) and 0 <= index < len(axes):
-            values = axes[index].get("data")
-            if values is not None:
-                return _pair_data(values, self._y_axis)
-        return self
+        values = self._resolve_axis_data(axes, index, axis_id)
+        if values is not None and not self._has_compatible_x_labels(values):
+            return self._pair_fn(values, deepcopy(self._y_axis))
+        return deepcopy(self)
 
 
 class Scatter(RectChart):
@@ -85,17 +155,28 @@ class Scatter(RectChart):
             return y_axis
 
         # Fall back to the chart's own data for an external axis.
-        axes = self.options["xAxis"]
-        if xaxis_index is None and xaxis_id is not None:
-            xaxis_index = next(
-                (i for i, axis in enumerate(axes) if axis.get("id") == xaxis_id), None
+        axes = self.options.get("xAxis") or []
+        resolved_xaxis_index = xaxis_index
+        if resolved_xaxis_index is None and xaxis_id is not None:
+            resolved_xaxis_index = next(
+                (
+                    i
+                    for i, axis in enumerate(axes)
+                    if axis is not None and axis.get("id") == xaxis_id
+                ),
+                None,
             )
-        indexed = isinstance(xaxis_index, int) and xaxis_index > 0
-        if isinstance(xaxis_index, int) and 0 <= xaxis_index < len(axes):
-            data = axes[xaxis_index].get("data")
-            if data is not None:
-                x_axis = data
-        if indexed and (len(x_axis) > 0 or len(axes) > 1):
+        is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
+            resolved_xaxis_index, bool
+        )
+        indexed = is_valid_index and resolved_xaxis_index > 0
+        if is_valid_index and 0 <= resolved_xaxis_index < len(axes):
+            axis = axes[resolved_xaxis_index]
+            if axis is not None:
+                data = axis.get("data")
+                if data is not None:
+                    x_axis = data
+        if indexed or (xaxis_index is None and xaxis_id is not None):
             return _IndexedScatterData(x_axis, y_axis)
         return _pair_data(x_axis, y_axis)
 
