@@ -36,10 +36,9 @@ class Calendar(Chart):
         **other_calendar_opts,
     ):
         if calendar_opts:
-            if self.options.get("calendar"):
-                self.options.get("calendar").append(calendar_opts)
-            else:
-                self.options.update(calendar=[calendar_opts])
+            self.options.setdefault("calendar", []).extend(
+                calendar_opts if isinstance(calendar_opts, list) else [calendar_opts]
+            )
 
         if visualmap_opts:
             self.options.update(visualMap=visualmap_opts)
