@@ -3,7 +3,7 @@ import simplejson as json
 from ... import options as opts
 from ... import types
 from ...charts.chart import Chart
-from ...datasets import COORDINATES
+from ...datasets import COORDINATES, FuzzyDict
 from ...exceptions import NonexistentCoordinatesException
 from ...globals import ChartType
 
@@ -16,7 +16,7 @@ class GeoChartBase(Chart):
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
         self.set_global_opts()
-        self._coordinates = COORDINATES
+        self._coordinates = FuzzyDict()
         self._zlevel = 1
         self._coordinate_system: types.Optional[str] = None
         self._chart_type = ChartType.GEO
@@ -39,8 +39,15 @@ class GeoChartBase(Chart):
         return self
 
     def get_coordinate(self, name: str) -> types.Optional[types.Sequence]:
-        if name in self._coordinates:
-            return self._coordinates[name]
+        # coordinates added to this chart take precedence over the shared ones
+        best_match, best_ratio = None, 0
+        for coordinates in (self._coordinates, COORDINATES):
+            is_matched, _, coordinate, ratio = coordinates._search(name)
+            if is_matched and ratio > best_ratio:
+                best_match, best_ratio = coordinate, ratio
+            if best_ratio == 1:
+                break
+        return best_match
 
     def add(
         self,

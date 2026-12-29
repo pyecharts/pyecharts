@@ -442,3 +442,13 @@ class TestGeoChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_geo_add_coordinate_only_affects_own_chart(self):
+        expected = Geo().get_coordinate("上海")
+        c = Geo().add_coordinate("上海", 0, 0).add_coordinate("自定义地点X", 1, 2)
+        self.assertEqual(c.get_coordinate("上海"), [0, 0])
+        self.assertEqual(c.get_coordinate("自定义地点X"), [1, 2])
+
+        other = Geo()
+        self.assertEqual(other.get_coordinate("上海"), expected)
+        self.assertIsNone(other.get_coordinate("自定义地点X"))
