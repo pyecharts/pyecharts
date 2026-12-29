@@ -80,7 +80,7 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return _use_first_xaxis_for_unknown_id(
+        return _bind_lines_to_xaxis(
             utils.remove_key_with_none_value(self.options)
         )
 
@@ -135,38 +135,37 @@ class Base(ChartMixin):
             ] = self.load_javascript().load_javascript_contents()
 
 
-def _use_first_xaxis_for_unknown_id(options: dict) -> dict:
+def _bind_lines_to_xaxis(options: dict) -> dict:
     """
-    ECharts fails to draw a line whose `xAxisId` matches no axis. The options of
-    the chart keep the ID, as Overlap or Grid can still add the axis later.
+    Write the axis index of lines that only have an `xAxisId`. ECharts fails to
+    draw an unknown ID, which gets the first axis. In a Timeline, the index of
+    another frame would take precedence over the ID. The options of the chart keep
+    only the ID, as Overlap or Grid can still add the axis later.
     """
     if not isinstance(options, dict):
         return options
     result = dict(options)
     # Timeline keeps the options of its charts one level deeper.
     if isinstance(options.get("baseOption"), dict):
-        result["baseOption"] = _use_first_xaxis_for_unknown_id(options["baseOption"])
+        result["baseOption"] = _bind_lines_to_xaxis(options["baseOption"])
         result["options"] = [
-            _use_first_xaxis_for_unknown_id(o) for o in options.get("options") or []
+            _bind_lines_to_xaxis(frame) for frame in options.get("options") or []
         ]
         return result
     axes, series = options.get("xAxis"), options.get("series")
     if not axes or not isinstance(series, list):
         return result
     axes = axes if isinstance(axes, list) else [axes]
-    # ECharts compares IDs as strings.
-    ids = {str(a["id"]) for a in axes if isinstance(a, dict) and "id" in a}
 
-    def is_unresolved(item) -> bool:
+    def bind(item):
         if not isinstance(item, dict) or item.get("type") != "line":
-            return False
+            return item
         if item.get("xAxisId") is None or item.get("xAxisIndex") is not None:
-            return False
-        return str(item["xAxisId"]) not in ids
+            return item
+        index = utils.find_axis_index(axes, item["xAxisId"])
+        return {**item, "xAxisIndex": index or 0}
 
-    result["series"] = [
-        {**item, "xAxisIndex": 0} if is_unresolved(item) else item for item in series
-    ]
+    result["series"] = [bind(item) for item in series]
     return result
 
 

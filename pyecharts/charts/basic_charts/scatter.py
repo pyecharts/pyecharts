@@ -3,7 +3,7 @@ from copy import deepcopy
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
-from ...commons.utils import JsCode
+from ...commons.utils import JsCode, find_axis_index
 from ...globals import ChartType
 
 _EXACT_SCALAR_TYPES = (str, int, float, bool, type(None))
@@ -75,14 +75,7 @@ class _IndexedScatterData(list):
         axis_id: types.Optional[types.Numeric] = None,
     ):
         if index is None and axis_id is not None:
-            index = next(
-                (
-                    i
-                    for i, axis in enumerate(axes)
-                    if axis is not None and axis.get("id") == axis_id
-                ),
-                None,
-            )
+            index = find_axis_index(axes, axis_id)
         is_valid_index = isinstance(index, int) and not isinstance(index, bool)
         if is_valid_index and 0 <= index < len(axes):
             axis = axes[index]
@@ -171,14 +164,7 @@ class Scatter(RectChart):
         axes = self.options.get("xAxis") or []
         resolved_xaxis_index = xaxis_index
         if resolved_xaxis_index is None and xaxis_id is not None:
-            resolved_xaxis_index = next(
-                (
-                    i
-                    for i, axis in enumerate(axes)
-                    if axis is not None and axis.get("id") == xaxis_id
-                ),
-                None,
-            )
+            resolved_xaxis_index = find_axis_index(axes, xaxis_id)
         is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
             resolved_xaxis_index, bool
         )

@@ -106,6 +106,18 @@ def _clean_array(myarray):
             yield value
 
 
+def find_axis_index(axes, axis_id):
+    """Index of the axis with this ID. ECharts compares IDs as strings, so 7 is "7"."""
+    if axis_id is None:
+        return None
+    for index, axis in enumerate(axes):
+        if not isinstance(axis, dict) or axis.get("id") is None:
+            continue
+        if str(axis["id"]) == str(axis_id):
+            return index
+    return None
+
+
 def remove_key_with_none_value(incoming_dict):
     if isinstance(incoming_dict, dict):
         return _expand(_clean_dict(incoming_dict))

@@ -1,6 +1,7 @@
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import find_axis_index
 from ...globals import ChartType
 from .scatter import _IndexedScatterData
 
@@ -79,9 +80,8 @@ class Line(RectChart):
         elif xaxis_index is None and xaxis_id is not None:
             # 通过 ID 指定 X 轴：Grid 重新分配轴索引时会按最终的轴重新配对
             axes = self.options.get("xAxis") or []
-            x_axis = next(
-                (a.get("data") for a in axes if a and a.get("id") == xaxis_id), None
-            )
+            index = find_axis_index(axes, xaxis_id)
+            x_axis = None if index is None else axes[index].get("data")
             if x_axis is None:
                 x_axis = getattr(self, "_xaxis_data", [])
             data = _IndexedScatterData(x_axis, y_axis, pair_fn=_pair_line_data)

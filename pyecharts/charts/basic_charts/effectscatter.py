@@ -1,6 +1,7 @@
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import find_axis_index
 from ...globals import ChartType
 from .scatter import _IndexedScatterData
 
@@ -75,14 +76,7 @@ class EffectScatter(RectChart):
             axes = self.options.get("xAxis") or []
             resolved_xaxis_index = xaxis_index
             if resolved_xaxis_index is None and xaxis_id is not None:
-                resolved_xaxis_index = next(
-                    (
-                        i
-                        for i, axis in enumerate(axes)
-                        if axis is not None and axis.get("id") == xaxis_id
-                    ),
-                    None,
-                )
+                resolved_xaxis_index = find_axis_index(axes, xaxis_id)
             is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
                 resolved_xaxis_index, bool
             )
