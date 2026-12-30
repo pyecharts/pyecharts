@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
@@ -94,10 +96,15 @@ class Boxplot(RectChart):
         data = []
         for item in items:
             try:
-                d, res = sorted(item), []
-                if not d or d[0] is None:
+                d, res = list(item), []
+                # Decimal NaNs can raise during sorting, before interpolation.
+                if not d or any(
+                    x is None or (isinstance(x, Decimal) and not x.is_finite())
+                    for x in d
+                ):
                     data.append([])
                     continue
+                d.sort()
                 for i in range(1, 4):
                     n = i * (len(d) + 1) / 4
                     # For one or two values, the outer ranks exceed the sample.
@@ -106,14 +113,12 @@ class Boxplot(RectChart):
                     m = n - k
                     if m == 0:
                         res.append(d[k - 1])
-                    elif m == 1 / 4:
-                        res.append(d[k - 1] * 0.75 + d[k] * 0.25)
-                    elif m == 1 / 2:
-                        res.append(d[k - 1] * 0.50 + d[k] * 0.50)
-                    elif m == 3 / 4:
-                        res.append(d[k - 1] * 0.25 + d[k] * 0.75)
+                    else:
+                        if isinstance(d[k - 1], Decimal) or isinstance(d[k], Decimal):
+                            m = Decimal.from_float(m)
+                        res.append(d[k - 1] * (1 - m) + d[k] * m)
                 data.append([d[0]] + res + [d[-1]])
             except TypeError:
-                # one of the item element is None
+                # The group is missing or contains incompatible values.
                 data.append([])
         return data
