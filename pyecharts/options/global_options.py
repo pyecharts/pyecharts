@@ -573,6 +573,10 @@ class TitleOpts(BasicOpts):
         ]
 
 
+# Tells a percentage that was left out from an explicit 20 or 80
+_DEFAULT_PERCENT = object()
+
+
 class DataZoomOpts(BasicOpts):
     def __init__(
         self,
@@ -582,8 +586,8 @@ class DataZoomOpts(BasicOpts):
         is_realtime: bool = True,
         is_show_detail: bool = True,
         is_show_data_shadow: bool = True,
-        range_start: Union[Numeric, None] = 20,
-        range_end: Union[Numeric, None] = 80,
+        range_start: Union[Numeric, None] = _DEFAULT_PERCENT,
+        range_end: Union[Numeric, None] = _DEFAULT_PERCENT,
         start_value: Union[int, str, None] = None,
         end_value: Union[int, str, None] = None,
         min_span: Union[int, None] = None,
@@ -617,6 +621,17 @@ class DataZoomOpts(BasicOpts):
         matrix_index: Optional[Numeric] = None,
         matrix_id: Optional[Numeric] = None,
     ):
+        # The window is 20 to 80 percent by default. ECharts ignores startValue when
+        # start is set, and endValue when end is set, so a default percentage is not
+        # sent next to a value, unless range_mode asks for a percentage on that side.
+        start_mode, end_mode = [*(range_mode or ()), None, None][:2]
+        if range_start is _DEFAULT_PERCENT:
+            by_value = start_value is not None and start_mode != "percent"
+            range_start = None if by_value else 20
+        if range_end is _DEFAULT_PERCENT:
+            by_value = end_value is not None and end_mode != "percent"
+            range_end = None if by_value else 80
+
         self.opts: dict = {
             "show": is_show,
             "type": type_,
