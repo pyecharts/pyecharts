@@ -1,8 +1,29 @@
 from typing import Sequence
 
+import simplejson as json
+
 from ... import options as opts
 from ... import types
+from ...charts.base import default
 from ...charts.chart import Base
+from ...commons.utils import remove_key_with_none_value
+from ...globals import ChartType
+
+
+def _word_cloud_options(frame: dict) -> list:
+    """
+    Get the options of the word clouds in a frame, without their names and words
+    """
+    return [
+        json.dumps(
+            remove_key_with_none_value({**series, "name": None, "data": None}),
+            default=default,
+            ignore_nan=True,
+            sort_keys=True,
+        )
+        for series in frame.get("series") or []
+        if series.get("type") == ChartType.WORDCLOUD
+    ]
 
 
 class Timeline(Base):
@@ -184,6 +205,16 @@ class Timeline(Base):
         series_counts = {
             len(frame.get("series") or []) for frame in self.options.get("options")
         }
+        word_clouds = [
+            word_cloud
+            for word_cloud in map(_word_cloud_options, self.options.get("options"))
+            if word_cloud
+        ]
+        # A series that the next frame doesn't have would stay, and a word cloud
+        # would keep the options that only the frame before has, e.g. its font
+        replace_series = len(series_counts) > 1 or any(
+            word_cloud != word_clouds[0] for word_cloud in word_clouds
+        )
 
         if any(frame != frames[0] for frame in frames):
             # A series left over from another frame would miss its coordinate system
@@ -191,11 +222,9 @@ class Timeline(Base):
         elif any(frames[0]):
             # Replacing the same parallel axes would clear what the user selected on them
             replace = ["calendar", "singleAxis"]
-            if len(series_counts) > 1:
-                # A series that the next frame doesn't have would stay as well
+            if replace_series:
                 replace.append("series")
-        elif len(series_counts) > 1:
-            # Ordinary charts can also leave extra series in a smaller frame.
+        elif replace_series:
             replace = base["timeline"].get("replaceMerge") or []
             if isinstance(replace, str):
                 replace = [replace]
