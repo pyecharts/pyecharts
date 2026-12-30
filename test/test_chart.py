@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -261,6 +262,20 @@ class TestChartClass(unittest.TestCase):
         bar.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("xAxis", content)
+
+    def test_overlap_keeps_series_options_local_to_each_chart(self):
+        line = Line().add_xaxis(["Jan"]).add_yaxis("Forecast", [5])
+        original = line.dump_options()
+        orders = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [2]).overlap(line)
+        sales = Bar().add_xaxis(["Jan"]).add_yaxis("Sales", [3]).overlap(line)
+        sales_before = sales.dump_options()
+
+        orders.set_series_opts(label_opts=opts.LabelOpts(is_show=False))
+
+        series = json.loads(orders.dump_options())["series"]
+        self.assertFalse(series[1]["label"]["show"])
+        self.assertEqual(line.dump_options(), original)
+        self.assertEqual(sales.dump_options(), sales_before)
 
     def test_overlap_keeps_javascript_local_to_each_chart(self):
         host_formatter = "const formatPrice = p => '$' + p.value[1];"

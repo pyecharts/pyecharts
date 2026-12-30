@@ -250,21 +250,21 @@ class RectChart(Chart):
                 chart.options.get("legend")[0].get("selected")
             )
         x_axes = self.options.get("xAxis") or []
-        series = self.options.get("series")
-        for item in chart.options.get("series"):
+        # Keep set_series_opts() local to this chart without copying the data.
+        series = [item.copy() for item in chart.options.get("series")]
+        for item in series:
             data = item.get("data")
             if isinstance(data, _IndexedScatterData):
-                item = item.copy()
                 item["data"] = data.for_axes(
                     x_axes, item.get("xAxisIndex"), item.get("xAxisId")
                 )
-            series.append(item)
+        self.options.get("series").extend(series)
         self.js_dependencies.add(*chart.js_dependencies.items)
         # to merge colors of chart
         chart_colors = chart.options.get("color")
         if self.options.get("color") is None:
             if chart_colors:
-                self.options.update(color=chart_colors)
+                self.options.update(color=list(chart_colors))
         else:
             if chart_colors:
                 self.options.get("color").extend(chart_colors)

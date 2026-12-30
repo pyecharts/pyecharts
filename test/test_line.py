@@ -1,8 +1,13 @@
 import unittest
+from itertools import permutations
 from unittest.mock import patch
 
+import numpy as np
+
 from pyecharts import options as opts
-from pyecharts.charts import Line
+from pyecharts.charts import Bar, EffectScatter, Grid, Line, Scatter, Timeline
+from pyecharts.charts.basic_charts.scatter import _same_data
+from pyecharts.commons.utils import find_axis_index
 
 
 class TestLineChart(unittest.TestCase):
@@ -195,3 +200,188 @@ class TestLineChart(unittest.TestCase):
         # line2/line3 无 chart 级 dataset，但 y_axis=None 仍应使 data=None
         self.assertEqual(line2.options.get("series")[0].get("data"), None)
         self.assertEqual(line3.options.get("series")[0].get("data"), None)
+
+    @staticmethod
+    def _line_on_second_axis(**kwargs):
+        return (
+            Line()
+            .add_xaxis(["A", "B"])
+            .extend_axis(
+                xaxis={"type": "category", "position": "top", "id": "top"},
+                xaxis_data=["X", "Y", "Z"],
+            )
+            .add_yaxis("line", [3, 4, 5], xaxis_id="top", **kwargs)
+        )
+
+    def test_line_xaxis_id(self):
+        series = self._line_on_second_axis().options["series"][0]
+        self.assertEqual(series["data"], [["X", 3], ["Y", 4], ["Z", 5]])
+        # The index of the first axis would take precedence over the id
+        self.assertIsNone(series["xAxisIndex"])
+        self.assertEqual(series["xAxisId"], "top")
+
+    def test_line_unknown_xaxis_id(self):
+        c = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4], xaxis_id="host")
+        self.assertEqual(c.options["series"][0]["data"], [["A", 3], ["B", 4]])
+        # ECharts can't draw an unknown ID, so the output uses the first axis
+        charts = {
+            "line": c,
+            "grid": Grid().add(c, opts.GridOpts(), is_control_axis_index=True),
+            "overlap": Bar().add_xaxis(["A", "B"]).overlap(c),
+        }
+        for name, chart in charts.items():
+            with self.subTest(chart=name):
+                self.assertEqual(chart.get_options()["series"][-1]["xAxisIndex"], 0)
+                self.assertIn('"xAxisIndex": 0', chart.dump_options())
+        frame = Timeline().add(c, "1").get_options()["options"][0]
+        self.assertEqual(frame["series"][0]["xAxisIndex"], 0)
+        # Rendering must not fix the axis: Overlap can still resolve the ID
+        self.assertIsNone(c.options["series"][0]["xAxisIndex"])
+        host = self._line_host().overlap(c).get_options()["series"][1]
+        self.assertEqual(host["data"], [["H", 3], ["I", 4]])
+        self.assertEqual(host["xAxisIndex"], 1)
+
+    def test_line_known_xaxis_id_output(self):
+        series = self._line_on_second_axis().get_options()["series"][0]
+        self.assertEqual(series["xAxisIndex"], 1)
+        self.assertEqual(series["data"], [["X", 3], ["Y", 4], ["Z", 5]])
+
+    def test_xaxis_id_number_and_string(self):
+        # ECharts matches a number with the same ID as a string
+        labels, values = ["X", "Y", "Z"], [3, 4, 5]
+        expected = [["X", 3], ["Y", 4], ["Z", 5]]
+        for chart_type in (Line, Scatter, EffectScatter):
+            for axis_id, xaxis_id in permutations((7, 7.0, "7", np.float32(7)), 2):
+                names = {"axis_id": repr(axis_id), "xaxis_id": repr(xaxis_id)}
+                with self.subTest(chart=chart_type.__name__, **names):
+                    axis = {"xaxis": {"id": axis_id}, "xaxis_data": labels}
+                    alone = chart_type().add_xaxis(["A", "B"]).extend_axis(**axis)
+                    alone.add_yaxis("s", values, xaxis_id=xaxis_id)
+                    guest = chart_type().add_xaxis(["A", "B"])
+                    guest.add_yaxis("s", values, xaxis_id=xaxis_id)
+                    host = Bar().add_xaxis(["A", "B"]).extend_axis(**axis)
+                    host.add_yaxis("bar", [1, 2]).overlap(guest)
+                    grid = Grid().add(host, opts.GridOpts(), is_control_axis_index=True)
+                    for chart in (alone, host, grid):
+                        series = chart.get_options()["series"][-1]
+                        self.assertEqual(series["data"], expected)
+                        if chart_type is Line:
+                            self.assertEqual(series["xAxisIndex"], 1)
+
+    def test_find_axis_index(self):
+        axes = [None, {"id": "7.0"}, {"id": 1.5}, {"id": 7}, {}]
+        ids = (("7.0", 1), (1.5, 2), ("1.5", 2), (7.0, 3), ("7", 3), ("8", None))
+        for axis_id, index in ids + ((float("nan"), None), (float("inf"), None)):
+            with self.subTest(axis_id=axis_id):
+                self.assertEqual(find_axis_index(axes, axis_id), index)
+
+    def test_line_xaxis_id_in_timeline(self):
+        def line(**kwargs):
+            axis = {"type": "category", "id": "top"}
+            c = Line().add_xaxis(["A", "B"])
+            c.extend_axis(xaxis=axis, xaxis_data=["X", "Y", "Z"])
+            return c.add_yaxis("line", [3, 4, 5], **kwargs)
+
+        # An index left out of one frame would be taken from another one
+        second, first = [["X", 3], ["Y", 4], ["Z", 5]], [["A", 3], ["B", 4]]
+        frames = [
+            (line(xaxis_id="top"), 1, second),
+            (line(xaxis_index=0), 0, first),
+            (line(xaxis_id="unknown"), 0, first),
+        ]
+        for order in (frames, frames[::-1]):
+            timeline = Timeline()
+            for i, (chart, _, _) in enumerate(order):
+                timeline.add(chart, str(i))
+            output = timeline.get_options()
+            for frame, (_, index, data) in zip(output["options"], order):
+                self.assertEqual(frame["series"][0]["xAxisIndex"], index)
+                self.assertEqual(frame["series"][0]["data"], data)
+            base = output["baseOption"]["series"][0]
+            self.assertEqual(base["xAxisIndex"], order[-1][1])
+
+    @staticmethod
+    def _line_host():
+        return (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis={"id": "host"}, xaxis_data=["H", "I", "J"])
+            .add_yaxis("bar", [1, 2])
+        )
+
+    def _compose_with_host(self, y_axis):
+        line = Line().add_xaxis(["A", "B"]).add_yaxis("line", y_axis, xaxis_id="host")
+        overlap = self._line_host().overlap(line)
+        grid = Grid().add(overlap, opts.GridOpts(), is_control_axis_index=True)
+        return [c.options["series"][1]["data"] for c in (overlap, grid)]
+
+    def test_line_xaxis_id_numpy_nan(self):
+        y_axis = [np.float32(3), np.float32("nan"), np.float32(5)]
+        for data in self._compose_with_host(y_axis):
+            self.assertEqual([row[0] for row in data], ["H", "I", "J"])
+            self.assertEqual(data[2][1], 5)
+
+    def test_line_xaxis_id_numpy_arrays(self):
+        y_axis = [np.array([1, 2]), np.array([3, np.nan]), np.array([5, 6])]
+        for data in self._compose_with_host(y_axis):
+            self.assertEqual([row[0] for row in data], ["H", "I", "J"])
+
+    def test_same_data_numpy(self):
+        class Incomparable:
+            def __eq__(self, other):
+                raise ValueError
+
+        for same, left, right in (
+            (True, np.float32("nan"), np.float32("nan")),
+            (True, float("nan"), float("nan")),
+            (True, np.array([1, np.nan]), np.array([1, np.nan])),
+            (True, (np.array([1]),), (np.array([1]),)),
+            (False, np.float32(1), np.float32(2)),
+            (False, np.float32("nan"), np.float32(1)),
+            (False, np.float32(1), np.float64(1)),
+            (False, np.array([1, 2]), np.array([1, 3])),
+            (False, np.array([1, 2]), np.array([[1, 2]])),
+            (False, np.array([1]), np.array([1.0])),
+            (False, Incomparable(), Incomparable()),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertIs(_same_data(left, right, same_nan=True), same)
+        self.assertFalse(_same_data(np.float32("nan"), np.float32("nan")))
+
+    def test_line_xaxis_id_in_grid(self):
+        first = Bar().add_xaxis(["P", "Q"]).add_yaxis("bar", [1, 2])
+        expected = {
+            # Grid gives the series the first axis of the line chart
+            False: [["A", 3], ["B", 4]],
+            True: [["X", 3], ["Y", 4], ["Z", 5]],
+        }
+        for is_control, data in expected.items():
+            with self.subTest(is_control_axis_index=is_control):
+                line = self._line_on_second_axis(yaxis_index=1)
+                grid = (
+                    Grid()
+                    .add(first, opts.GridOpts())
+                    .add(line, opts.GridOpts(), is_control_axis_index=is_control)
+                )
+                self.assertEqual(grid.options["series"][1]["data"], data)
+                # The line chart itself can still be used alone
+                self.assertEqual(
+                    line.options["series"][0]["data"], [["X", 3], ["Y", 4], ["Z", 5]]
+                )
+
+    def test_line_xaxis_id_overlap(self):
+        host = (
+            Bar()
+            .add_xaxis(["A", "B"])
+            .extend_axis(xaxis={"id": "host"}, xaxis_data=["H", "I", "J"])
+            .add_yaxis("bar", [1, 2])
+        )
+        line = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4, 5], xaxis_id="host")
+        series = host.overlap(line).options["series"]
+        self.assertEqual(series[1]["data"], [["H", 3], ["I", 4], ["J", 5]])
+
+    def test_line_xaxis_id_keeps_edited_data_in_grid(self):
+        line = self._line_on_second_axis()
+        line.options["series"][0]["data"].pop()
+        grid = Grid().add(line, opts.GridOpts(), is_control_axis_index=True)
+        self.assertEqual(grid.options["series"][0]["data"], [["X", 3], ["Y", 4]])

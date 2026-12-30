@@ -58,3 +58,28 @@ class TestGraphicComponent(unittest.TestCase):
             },
         }
         self.assertEqual(expected, remove_key_with_none_value(rect.opts))
+
+    def test_graphic_basic_style_line_width(self):
+        style = opts.GraphicBasicStyleOpts(stroke="blue", line_width=9)
+        for item in (
+            opts.GraphicRect(graphic_basicstyle_opts=style),
+            opts.GraphicText(
+                graphic_textstyle_opts=opts.GraphicTextStyleOpts(
+                    text="a", graphic_basicstyle_opts=style
+                )
+            ),
+        ):
+            with self.subTest(type=item.opts["type"]):
+                self.assertEqual(item.opts["style"]["lineWidth"], 9)
+
+    def test_graphic_basic_style_keeps_default_line_width(self):
+        # 0 would hide a stroke that is set without line_width
+        style = opts.GraphicBasicStyleOpts(stroke="blue")
+        self.assertNotIn("lineWidth", remove_key_with_none_value(style.opts))
+
+    def test_graphic_text_style_keeps_font(self):
+        # A font size of 0 would override the font and hide the text
+        style = opts.GraphicTextStyleOpts(text="a", font="bold 26px Arial")
+        self.assertNotIn("fontSize", remove_key_with_none_value(style.opts))
+        style = opts.GraphicTextStyleOpts(text="a", font_size=26)
+        self.assertEqual(style.opts["fontSize"], 26)
