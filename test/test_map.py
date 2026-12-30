@@ -1,3 +1,4 @@
+import re
 import unittest
 from unittest.mock import patch
 
@@ -235,3 +236,34 @@ class TestMapChart(unittest.TestCase):
         c = Map()
         c.add_geo_json(geo_json=geo_json)
         self.assertEqual(c._geo_json, geo_json)
+
+    def test_map_registers_geo_json_as_json(self):
+        name = "Côte d'Ivoire"
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "name": "a",
+                        "parent": None,
+                        "capital": True,
+                        "note": "</script>",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        # shapely and __geo_interface__ use tuples
+                        "coordinates": (((0, 0), (1, 0), (1, 1), (0, 0)),),
+                    },
+                }
+            ],
+        }
+        chart = Map().add("", [("a", 1)], name)
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        self.assertEqual(
+            json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
+        )
+        self.assertNotIn("</script>", arguments)

@@ -1,5 +1,8 @@
+import re
 import unittest
 from unittest.mock import patch
+
+import simplejson as json
 
 from pyecharts import options as opts
 from pyecharts.charts import Geo
@@ -353,6 +356,37 @@ class TestGeoChart(unittest.TestCase):
         c = Geo()
         c.add_geo_json(geo_json=geo_json)
         self.assertEqual(c._geo_json, geo_json)
+
+    def test_geo_registers_geo_json_as_json(self):
+        name = "Côte d'Ivoire"
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "name": "a",
+                        "parent": None,
+                        "capital": True,
+                        "note": "</script>",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        # shapely and __geo_interface__ use tuples
+                        "coordinates": (((0, 0), (1, 0), (1, 1), (0, 0)),),
+                    },
+                }
+            ],
+        }
+        chart = Geo().add_schema(maptype=name)
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        self.assertEqual(
+            json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
+        )
+        self.assertNotIn("</script>", arguments)
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_geo_scatter_gl(self, fake_writer):
