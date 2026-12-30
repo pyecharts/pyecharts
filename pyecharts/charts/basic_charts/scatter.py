@@ -3,7 +3,7 @@ from copy import deepcopy
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
-from ...commons.utils import JsCode
+from ...commons.utils import JsCode, find_axis_index
 from ...globals import ChartType
 
 _EXACT_SCALAR_TYPES = (str, int, float, bool, type(None))
@@ -22,21 +22,34 @@ def _pair_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence
     ]
 
 
-def _same_data(left, right) -> bool:
+def _same_data(left, right, same_nan: bool = False) -> bool:
+    """With `same_nan`, a copied NaN counts as the same value."""
     # Python treats e.g. 1 and True as equal, but ECharts receives different types.
     if left is right:
         return True
-    if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(map(_same_data, left, right))
+    if any(isinstance(left, t) and isinstance(right, t) for t in (list, tuple)):
+        return len(left) == len(right) and all(
+            _same_data(a, b, same_nan) for a, b in zip(left, right)
+        )
     if type(left) is not type(right):
         return False
     if isinstance(left, JsCode):
         return left.js_code == right.js_code
     if isinstance(left, dict):
         return left.keys() == right.keys() and all(
-            _same_data(left[key], right[key]) for key in left
+            _same_data(left[key], right[key], same_nan) for key in left
         )
-    return left == right
+    if getattr(left, "ndim", 0) and hasattr(left, "tolist"):
+        if left.dtype != right.dtype or left.shape != right.shape:
+            return False
+        return _same_data(left.tolist(), right.tolist(), same_nan)
+    try:
+        if left == right:
+            return True
+        return same_nan and bool(left != left and right != right)
+    except (TypeError, ValueError):
+        # Values that can't be compared count as edited, so they are kept as is.
+        return False
 
 
 class _IndexedScatterData(list):
@@ -62,14 +75,7 @@ class _IndexedScatterData(list):
         axis_id: types.Optional[types.Numeric] = None,
     ):
         if index is None and axis_id is not None:
-            index = next(
-                (
-                    i
-                    for i, axis in enumerate(axes)
-                    if axis is not None and axis.get("id") == axis_id
-                ),
-                None,
-            )
+            index = find_axis_index(axes, axis_id)
         is_valid_index = isinstance(index, int) and not isinstance(index, bool)
         if is_valid_index and 0 <= index < len(axes):
             axis = axes[index]
@@ -106,7 +112,7 @@ class _IndexedScatterData(list):
         index: types.Optional[types.Numeric],
         axis_id: types.Optional[types.Numeric] = None,
     ) -> types.Sequence:
-        if not _same_data(self, self._original_data):
+        if not _same_data(self, self._original_data, same_nan=True):
             return deepcopy(self)
         values = self._resolve_axis_data(axes, index, axis_id)
         if values is not None and not self._has_compatible_x_labels(values):
@@ -119,7 +125,7 @@ class _IndexedScatterData(list):
         index: types.Optional[types.Numeric],
         axis_id: types.Optional[types.Numeric] = None,
     ) -> types.Sequence:
-        if not _same_data(self, self._original_data):
+        if not _same_data(self, self._original_data, same_nan=True):
             return self
         values = self._resolve_axis_data(axes, index, axis_id)
         if values is not None and not self._has_compatible_x_labels(values):
@@ -158,14 +164,7 @@ class Scatter(RectChart):
         axes = self.options.get("xAxis") or []
         resolved_xaxis_index = xaxis_index
         if resolved_xaxis_index is None and xaxis_id is not None:
-            resolved_xaxis_index = next(
-                (
-                    i
-                    for i, axis in enumerate(axes)
-                    if axis is not None and axis.get("id") == xaxis_id
-                ),
-                None,
-            )
+            resolved_xaxis_index = find_axis_index(axes, xaxis_id)
         is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
             resolved_xaxis_index, bool
         )
