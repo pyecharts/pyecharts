@@ -1,5 +1,5 @@
 import unittest
-from decimal import Decimal
+from decimal import Decimal, FloatOperation, localcontext
 from unittest.mock import patch
 
 from pyecharts import options as opts
@@ -20,6 +20,22 @@ class TestBoxplotChart(unittest.TestCase):
         sample = list(map(Decimal, ["0.1", "0.2", "0.3", "0.4"]))
         expected = list(map(Decimal, ["0.1", "0.125", "0.25", "0.375", "0.4"]))
         self.assertEqual(Boxplot.prepare_data([sample]), [expected])
+        with localcontext() as ctx:
+            ctx.traps[FloatOperation] = True
+            self.assertEqual(Boxplot.prepare_data([sample]), [expected])
+
+    def test_prepare_data_nonfinite_decimals_keep_groups_aligned(self):
+        for sample in (
+            [Decimal("-Infinity"), Decimal("Infinity")],
+            [Decimal("Infinity")],
+            [Decimal("NaN"), Decimal("1")],
+            [Decimal("sNaN")],
+        ):
+            with self.subTest(sample=sample):
+                self.assertEqual(
+                    Boxplot.prepare_data([sample, [1, 2, 3]]),
+                    [[], [1, 1, 2, 3, 3]],
+                )
 
     def test_prepare_data_short_samples(self):
         self.assertEqual(

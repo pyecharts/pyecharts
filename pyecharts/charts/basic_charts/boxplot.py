@@ -96,10 +96,15 @@ class Boxplot(RectChart):
         data = []
         for item in items:
             try:
-                d, res = sorted(item), []
-                if not d or d[0] is None:
+                d, res = list(item), []
+                # Decimal NaNs can raise during sorting, before interpolation.
+                if not d or any(
+                    x is None or (isinstance(x, Decimal) and not x.is_finite())
+                    for x in d
+                ):
                     data.append([])
                     continue
+                d.sort()
                 for i in range(1, 4):
                     n = i * (len(d) + 1) / 4
                     # For one or two values, the outer ranks exceed the sample.
@@ -110,10 +115,10 @@ class Boxplot(RectChart):
                         res.append(d[k - 1])
                     else:
                         if isinstance(d[k - 1], Decimal) or isinstance(d[k], Decimal):
-                            m = Decimal(m)
+                            m = Decimal.from_float(m)
                         res.append(d[k - 1] * (1 - m) + d[k] * m)
                 data.append([d[0]] + res + [d[-1]])
             except TypeError:
-                # one of the item element is None
+                # The group is missing or contains incompatible values.
                 data.append([])
         return data
