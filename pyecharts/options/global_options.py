@@ -617,6 +617,13 @@ class DataZoomOpts(BasicOpts):
         matrix_index: Optional[Numeric] = None,
         matrix_id: Optional[Numeric] = None,
     ):
+        # ECharts ignores startValue when start is set, and endValue when end is
+        # set, so don't send the default percentages next to a value.
+        if start_value is not None and range_start == 20:
+            range_start = None
+        if end_value is not None and range_end == 80:
+            range_end = None
+
         self.opts: dict = {
             "show": is_show,
             "type": type_,

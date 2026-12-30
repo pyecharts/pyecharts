@@ -227,6 +227,27 @@ class TestGlobalOptions(unittest.TestCase):
         }
         self.assertEqual(inside_expected, remove_key_with_none_value(option_1.opts))
 
+    def test_data_zoom_values_replace_the_default_range(self):
+        option = DataZoomOpts(start_value="2024-03-01", end_value="2024-03-31").opts
+        self.assertEqual(option["startValue"], "2024-03-01")
+        self.assertEqual(option["endValue"], "2024-03-31")
+        self.assertIsNone(option["start"])
+        self.assertIsNone(option["end"])
+
+    def test_data_zoom_with_one_value_keeps_the_other_default(self):
+        option = DataZoomOpts(start_value=0).opts
+        self.assertIsNone(option["start"])
+        self.assertEqual(option["end"], 80)
+        option = DataZoomOpts(end_value=0).opts
+        self.assertEqual(option["start"], 20)
+        self.assertIsNone(option["end"])
+
+    def test_data_zoom_keeps_an_explicit_range_next_to_values(self):
+        option = DataZoomOpts(
+            range_start=0, range_end=100, start_value=3, end_value=5
+        ).opts
+        self.assertEqual((option["start"], option["end"]), (0, 100))
+
     def test_legend_options_remove_none(self):
         option = LegendOpts()
         expected = {
