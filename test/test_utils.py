@@ -71,6 +71,21 @@ class TestUtils(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(TypeError):
                 utils.dump_geo_json({"properties": {"a": value}})
 
+    def test_dump_geo_json_refuses_other_numpy_values(self):
+        import numpy as np
+
+        for value in (
+            np.complex128(1.5),
+            np.clongdouble(1.5),
+            # .item() of these two is an int
+            np.datetime64("2025-01-01", "ns"),
+            np.timedelta64(5, "ns"),
+            np.array(5),
+            np.array([1, 2]),
+        ):
+            with self.subTest(value=repr(value)), self.assertRaises(TypeError):
+                utils.dump_geo_json({"properties": {"a": value}})
+
     def test_utils_remove_key_with_none_value_raise_value_error(self):
         import numpy as np
         import pandas as pd

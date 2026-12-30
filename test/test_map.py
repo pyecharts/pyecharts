@@ -274,6 +274,7 @@ class TestMapChart(unittest.TestCase):
             (np.int64(5), 5),
             (np.float32(1.5), 1.5),
             (np.float64(1.5), 1.5),
+            (np.longdouble(1.5), 1.5),
             (np.bool_(True), True),
         ):
             with self.subTest(scalar=type(scalar)):
