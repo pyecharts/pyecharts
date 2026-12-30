@@ -243,10 +243,30 @@ class TestGlobalOptions(unittest.TestCase):
         self.assertIsNone(option["end"])
 
     def test_data_zoom_keeps_an_explicit_range_next_to_values(self):
-        option = DataZoomOpts(
-            range_start=0, range_end=100, start_value=3, end_value=5
-        ).opts
-        self.assertEqual((option["start"], option["end"]), (0, 100))
+        for start, end in [(0, 100), (20, 80), (None, 80), (20, None), (None, None)]:
+            option = DataZoomOpts(
+                range_start=start, range_end=end, start_value=3, end_value=5
+            ).opts
+            self.assertEqual((option["start"], option["end"]), (start, end))
+            self.assertEqual((option["startValue"], option["endValue"]), (3, 5))
+
+    def test_data_zoom_range_mode_picks_percent_or_value_for_each_side(self):
+        for mode, expected in [
+            (["percent", "percent"], (20, 80)),
+            (["percent", "value"], (20, None)),
+            (["value", "percent"], (None, 80)),
+            (["value", "value"], (None, None)),
+        ]:
+            option = DataZoomOpts(start_value=0, end_value=5, range_mode=mode).opts
+            self.assertEqual((option["start"], option["end"]), expected)
+            self.assertEqual(option["rangeMode"], mode)
+
+    def test_data_zoom_default_range_without_values(self):
+        for mode in (None, ["percent", "percent"], ["value", "value"]):
+            option = DataZoomOpts(range_mode=mode).opts
+            self.assertEqual((option["start"], option["end"]), (20, 80))
+        option = DataZoomOpts(range_start=None, range_end=None).opts
+        self.assertEqual((option["start"], option["end"]), (None, None))
 
     def test_legend_options_remove_none(self):
         option = LegendOpts()
