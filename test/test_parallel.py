@@ -117,3 +117,38 @@ class TestParallelChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_parallel_axis_name_options(self):
+        c = Parallel().add_schema(
+            [
+                opts.ParallelAxisOpts(
+                    dim=0,
+                    name="price",
+                    name_location="start",
+                    name_gap=40,
+                    name_rotate=30,
+                )
+            ]
+        )
+        axis = c.get_options()["parallelAxis"][0]
+        self.assertEqual(axis["nameLocation"], "start")
+        self.assertEqual(axis["nameGap"], 40)
+        self.assertEqual(axis["nameRotate"], 30)
+
+    def test_parallel_axis_name_options_inherit_default(self):
+        shared = {"nameLocation": "start", "nameGap": 49, "nameRotate": 45}
+        c = Parallel().add_schema(
+            [
+                opts.ParallelAxisOpts(0, name="price"),
+                opts.ParallelAxisOpts(1, name_location="end", name_gap=15),
+            ],
+            parallel_opts={"parallelAxisDefault": shared},
+        )
+        options = c.get_options()
+        self.assertEqual(options["parallel"]["parallelAxisDefault"], shared)
+        inherited, explicit = options["parallelAxis"]
+        # Options that are left out must not override the shared ones
+        for key in shared:
+            self.assertNotIn(key, inherited)
+        self.assertEqual(explicit["nameLocation"], "end")
+        self.assertEqual(explicit["nameGap"], 15)
