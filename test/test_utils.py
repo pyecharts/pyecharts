@@ -63,6 +63,17 @@ class TestUtils(unittest.TestCase):
             '["说明", "formatLabel", "formatValue", "tail"]',
         )
 
+    def test_replace_placeholder_with_data_between_or_after_functions(self):
+        first = utils.JsCode("formatX").js_code
+        last = utils.JsCode("formatY").js_code
+        data = "1,2,3," * 1000
+        for middle, tail in ((data, ""), ("", data)):
+            text = f'["图例","{first}",{middle}"{last}",{tail}0]'
+            self.assertEqual(
+                utils.replace_placeholder(text),
+                f'["图例",formatX,{middle}formatY,{tail}0]',
+            )
+
     def test_replace_placeholder_at_boundaries(self):
         code = utils.JsCode("fn").js_code
         self.assertEqual(utils.replace_placeholder(code), "fn")

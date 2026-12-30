@@ -65,6 +65,11 @@ def replace_placeholder(html: str) -> str:
     # Include the optional quotes, but keep large data arrays outside the regex.
     start = max(0, first - 1)
     end = html.rfind(_JS_CODE_MARKER) + len(_JS_CODE_MARKER) + 1
+    # A slice, the unmatched pieces and their joined result can coexist.
+    # For wide spans this costs more than two full strings in a direct sub().
+    if 3 * (end - start) > 2 * len(html):
+        return _JS_CODE_PATTERN.sub("", html)
+
     code = _JS_CODE_PATTERN.sub("", html[start:end])
     return "".join((html[:start], code, html[end:]))
 
