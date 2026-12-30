@@ -1,3 +1,5 @@
+from itertools import chain
+
 from .. import options as opts
 from .. import types
 from ..charts.base import Base
@@ -105,13 +107,11 @@ class Chart(Base):
 
     def _extend_unique_legend(self, names):
         legend = self.options["legend"][0]
-        data = list(legend["data"])
-        seen = {item.get("name") if isinstance(item, dict) else item for item in data}
-        for name in names:
-            if name not in seen:
-                data.append(name)
-                seen.add(name)
-        legend["data"] = data
+        entries = {}
+        for item in chain(legend["data"], names):
+            name = item.get("name") if isinstance(item, dict) else item
+            entries.setdefault(name, item)
+        legend["data"] = list(entries.values())
 
     def _append_color(self, color: Optional[str]):
         if color:

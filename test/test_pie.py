@@ -7,6 +7,13 @@ from pyecharts.faker import Faker
 
 
 class TestPieChart(unittest.TestCase):
+    def test_duplicate_legend_names_keep_first_position(self):
+        entries = ["A", "A", "a", "B"]
+        chart = Pie().set_global_opts(legend_opts={"data": entries})
+        chart.add("next", [("A", 1), ("a", 2), ("C", 3), ("C", 4)])
+        self.assertEqual(chart.options["legend"][0]["data"], ["A", "a", "B", "C"])
+        self.assertEqual(entries, ["A", "A", "a", "B"])
+
     def test_custom_legend_entries(self):
         entries = [{"name": "A", "icon": "circle"}, "B"]
         chart = Pie().set_global_opts(legend_opts={"data": entries})
