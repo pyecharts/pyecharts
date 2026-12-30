@@ -520,3 +520,23 @@ class TestEffectScatterChart(unittest.TestCase):
                 fallback_data._has_compatible_x_labels([JsCode("'Y'"), {"value": "X"}])
             )
             self.assertGreater(same_spy.call_count, 0)
+
+    def test_set_series_opts_keeps_the_ripple_effect(self):
+        effect = {"show": True, "brushType": "fill", "scale": 10, "period": 1}
+        c = (
+            EffectScatter()
+            .add_xaxis(["a", "b"])
+            .add_yaxis(
+                "s",
+                [1, 2],
+                effect_opts=opts.EffectOpts(brush_type="fill", scale=10, period=1),
+            )
+            .set_series_opts(label_opts=opts.LabelOpts(is_show=False))
+        )
+        series = json.loads(c.dump_options())["series"][0]
+        self.assertFalse(series["label"]["show"])
+        self.assertEqual(series["rippleEffect"], effect)
+
+        c.set_series_opts(effect_opts=opts.EffectOpts(scale=5))
+        series = json.loads(c.dump_options())["series"][0]
+        self.assertEqual(series["rippleEffect"]["scale"], 5)
