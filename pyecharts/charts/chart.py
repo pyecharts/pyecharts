@@ -103,6 +103,16 @@ class Chart(Base):
     def _append_legend(self, name):
         self.options.get("legend")[0].get("data").append(name)
 
+    def _extend_unique_legend(self, names):
+        legend = self.options["legend"][0]
+        data = list(legend["data"])
+        seen = {item.get("name") if isinstance(item, dict) else item for item in data}
+        for name in names:
+            if name not in seen:
+                data.append(name)
+                seen.add(name)
+        legend["data"] = data
+
     def _append_color(self, color: Optional[str]):
         if color:
             if self.options.get("color"):

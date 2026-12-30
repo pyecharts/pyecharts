@@ -7,6 +7,11 @@ from pyecharts.faker import Faker
 
 
 class TestFunnelChart(unittest.TestCase):
+    def test_custom_legend_entries(self):
+        entries = [{"name": "A", "icon": "circle"}, "B"]
+        chart = Funnel().set_global_opts(legend_opts={"data": entries})
+        chart.add("next", [("A", 1), ("C", 2), ("C", 3)])
+        self.assertEqual(chart.options["legend"][0]["data"], entries + ["C"])
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_funnel_base(self, fake_writer):
