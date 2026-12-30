@@ -242,3 +242,37 @@ class TestSeriesOptions(unittest.TestCase):
     def test_mark_area_opts_with_animation(self):
         op = MarkAreaOpts(animation_opts=AnimationOpts(animation=True))
         self.assertEqual(op.opts["animation"], True)
+
+    def test_animation_opts_as_dict(self):
+        animation = {"animation": False, "animationDuration": 500}
+        for opts_class in (AxisOpts, MarkPointOpts, MarkLineOpts, MarkAreaOpts):
+            with self.subTest(opts_class=opts_class.__name__):
+                op = opts_class(animation_opts=animation)
+                self.assertEqual(
+                    animation,
+                    {k: v for k, v in op.opts.items() if k.startswith("animation")},
+                )
+                # The same as with the options object
+                expected = opts_class(animation_opts=AnimationOpts(animation=False))
+                op = opts_class(animation_opts=AnimationOpts(animation=False).opts)
+                self.assertEqual(expected.opts.keys(), op.opts.keys())
+                self.assertFalse(op.opts["animation"])
+        self.assertEqual({"animation": False, "animationDuration": 500}, animation)
+
+    def test_animation_opts_as_dict_in_chart(self):
+        line = (
+            Line()
+            .add_xaxis(["a", "b"])
+            .add_yaxis(
+                "",
+                [1, 2],
+                markline_opts=MarkLineOpts(
+                    data=[MarkLineItem(type_="max")],
+                    animation_opts={"animationDuration": 500},
+                ),
+            )
+            .set_global_opts(xaxis_opts=AxisOpts(animation_opts={"animation": False}))
+        )
+        options = json.loads(line.dump_options_with_quotes())
+        self.assertIs(options["xAxis"][0]["animation"], False)
+        self.assertEqual(500, options["series"][0]["markLine"]["animationDuration"])
