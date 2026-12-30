@@ -1,4 +1,6 @@
+import json
 import unittest
+from collections import UserDict, UserList, UserString
 from datetime import date
 from decimal import Decimal
 
@@ -65,6 +67,25 @@ class TestUtils(unittest.TestCase):
         mock_data_none = None
         none_res = utils.remove_key_with_none_value(mock_data_none)
         assert none_res == mock_data_none
+
+    def test_dump_geo_json_unwraps_user_containers(self):
+        nested = UserDict(
+            a=UserList([1, UserDict(b=UserString("</script>"))]), c=(UserList(), None)
+        )
+        for geo_json in ({"properties": nested}, UserDict(properties=nested)):
+            with self.subTest(geo_json=type(geo_json)):
+                content = utils.dump_geo_json(geo_json)
+
+                self.assertNotIn("</script>", content)
+                self.assertEqual(
+                    json.loads(content),
+                    {
+                        "properties": {
+                            "a": [1, {"b": "</script>"}],
+                            "c": [[], None],
+                        }
+                    },
+                )
 
     def test_dump_geo_json_refuses_other_objects(self):
         for value in (Decimal("1.5"), date(2025, 1, 1)):

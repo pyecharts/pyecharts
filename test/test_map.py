@@ -1,5 +1,6 @@
 import re
 import unittest
+from collections import UserDict, UserList
 from unittest.mock import patch
 
 import numpy as np
@@ -268,6 +269,31 @@ class TestMapChart(unittest.TestCase):
             json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
         )
         self.assertNotIn("</script>", arguments)
+
+    def test_map_geo_json_with_user_containers(self):
+        properties = UserDict(name="a", info=UserDict(tags=UserList([1, "b"])))
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": UserList(
+                [
+                    {
+                        "type": "Feature",
+                        "properties": properties,
+                        "geometry": {"type": "Point", "coordinates": UserList([1, 0])},
+                    }
+                ]
+            ),
+        }
+        chart = Map().add("", [("a", 1)], "custom")
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        feature = json.loads(f"[{arguments}]")[1]["features"][0]
+        self.assertEqual(
+            feature["properties"], {"name": "a", "info": {"tags": [1, "b"]}}
+        )
+        self.assertEqual(feature["geometry"]["coordinates"], [1, 0])
 
     def test_map_geo_json_with_numpy_scalars(self):
         for scalar, value in (
