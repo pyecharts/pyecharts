@@ -37,6 +37,14 @@ class TestBoxplotChart(unittest.TestCase):
                     [[], [1, 1, 2, 3, 3]],
                 )
 
+    def test_prepare_data_nonfinite_floats_keep_groups_aligned(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    Boxplot.prepare_data([[4, value, 1, 3, 2], [1, 2, 3]]),
+                    [[], [1, 1, 2, 3, 3]],
+                )
+
     def test_prepare_data_short_samples(self):
         self.assertEqual(
             Boxplot.prepare_data([[7], [8, 2], [2, 7, 4, 6]]),

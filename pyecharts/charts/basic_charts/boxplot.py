@@ -1,9 +1,16 @@
 from decimal import Decimal
+from math import isfinite
 
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
 from ...globals import ChartType
+
+
+def _is_missing(value):
+    if isinstance(value, Decimal):
+        return not value.is_finite()
+    return value is None or (isinstance(value, float) and not isfinite(value))
 
 
 class Boxplot(RectChart):
@@ -98,10 +105,7 @@ class Boxplot(RectChart):
             try:
                 d, res = list(item), []
                 # Decimal NaNs can raise during sorting, before interpolation.
-                if not d or any(
-                    x is None or (isinstance(x, Decimal) and not x.is_finite())
-                    for x in d
-                ):
+                if not d or any(_is_missing(x) for x in d):
                     data.append([])
                     continue
                 d.sort()
