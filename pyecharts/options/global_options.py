@@ -856,10 +856,10 @@ class VisualMapOpts(BasicOpts):
                 opacity=range_opacity,
             )
 
-        if is_piecewise and item_width == 0 and item_height == 0:
-            item_width, item_height = 20, 14
-        elif item_width == 0 and item_height == 0:
-            item_width, item_height = 20, 140
+        # 0 stands for "not given". Fill in each side by itself: ECharts draws
+        # nothing when the other one stays 0.
+        item_width = item_width or 20
+        item_height = item_height or (14 if is_piecewise else 140)
 
         self.opts: dict = {
             "show": is_show,
