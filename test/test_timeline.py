@@ -284,6 +284,159 @@ class TestTimeLine(unittest.TestCase):
     def test_timeline_replaces_nothing_for_other_charts(self):
         self.assertNotIn("replaceMerge", self.tl.options["baseOption"]["timeline"])
 
+    @staticmethod
+    def _dataset_bar(rows, dataset_id=None, reference=None, index=None):
+        bar = Bar()
+        if rows is not None or dataset_id is not None:
+            source = None if rows is None else [["p", "v"], *rows]
+            bar.add_dataset(source=source)
+        bar.add_yaxis("s", None, dataset_index=index)
+        if dataset_id is not None:
+            bar.options["dataset"][0]["id"] = dataset_id
+        if reference is not None:
+            bar.options["series"][0]["datasetId"] = reference
+        return bar
+
+    @staticmethod
+    def _dataset_grid(first, second):
+        return (
+            Grid()
+            .add(first, opts.GridOpts(pos_right="60%"))
+            .add(second, opts.GridOpts(pos_left="50%"))
+        )
+
+    def _assert_frame_rows(self, charts, expected):
+        """Check the rows of each series, in every frame of the output."""
+        tl = Timeline()
+        for i, chart in enumerate(charts):
+            tl.add(chart, str(i))
+        options = json.loads(tl.dump_options())
+        base = options["baseOption"]
+        self.assertEqual(base["timeline"]["replaceMerge"], ["dataset", "series"])
+        # Otherwise the first frame would start with series of the last one
+        self.assertEqual(base["series"], [])
+        self.assertNotIn("dataset", base)
+        actual = []
+        for frame in options["options"]:
+            # An ID could keep a dataset at its position in the previous frame
+            self.assertTrue(all("id" not in item for item in frame["dataset"]))
+            self.assertTrue(all("datasetId" not in item for item in frame["series"]))
+            actual.append(
+                [
+                    frame["dataset"][item.get("datasetIndex", 0)]["source"][1:]
+                    for item in frame["series"]
+                ]
+            )
+        self.assertEqual(actual, expected)
+        return tl
+
+    def test_timeline_keeps_shared_and_local_datasets_apart(self):
+        bar, grid = self._dataset_bar, self._dataset_grid
+        a, b, c = [["a", 5], ["b", 6]], [["a", 50]], [["a", 100], ["b", 200]]
+
+        def shared():
+            return grid(bar(a, "x", "x"), bar(None, "y", "x"))
+
+        def local():
+            return grid(bar(c, "x", "x"), bar(b, "x", "x"))
+
+        # The last frame returns to the first chart
+        self._assert_frame_rows(
+            [shared(), local(), shared()], [[a, a], [c, b], [a, a]]
+        )
+        self._assert_frame_rows([local(), shared()], [[c, b], [a, a]])
+
+    def test_timeline_with_different_dataset_ids(self):
+        bar, grid = self._dataset_bar, self._dataset_grid
+        a, b, c = [["a", 5]], [["a", 50]], [["a", 100]]
+        self._assert_frame_rows(
+            [
+                grid(bar(a, "x", "x"), bar(b, "y", "y")),
+                grid(bar(c, "p", "p"), bar(a, "q", "q")),
+                # The IDs of the first frame in another order, used by index
+                grid(bar(b, "y"), bar(c, "x")),
+            ],
+            [[a, b], [c, a], [b, c]],
+        )
+        self._assert_frame_rows(
+            [bar(a, 7, "7"), bar(b), bar(c, "z", "z")], [[a], [b], [c]]
+        )
+
+    def test_timeline_resets_the_dataset_of_a_series_with_the_same_id(self):
+        a, b, c = [["a", 5]], [["a", 50]], [["a", 100]]
+
+        def first():
+            chart = self._dataset_bar(c, "unused", index=1)
+            chart.add_dataset(source=[["p", "v"], *a])
+            chart.options["dataset"][1]["id"] = "shared"
+            chart.options["series"][0]["id"] = "stable"
+            return chart
+
+        second = self._dataset_bar(b, "shared")
+        second.options["series"][0]["id"] = "stable"
+        tl = self._assert_frame_rows([first(), second, first()], [[a], [b], [a]])
+        indices = [
+            frame["series"][0]["datasetIndex"]
+            for frame in json.loads(tl.dump_options())["options"]
+        ]
+        self.assertEqual(indices, [1, 0, 1])
+
+    def test_timeline_adds_no_dataset_index_to_other_series(self):
+        with_data = Bar().add_xaxis(["a"]).add_yaxis("s", [1], dataset_index=None)
+        with_data.add_dataset(source=[["p", "v"], ["a", 2]])
+        unknown = self._dataset_bar([["a", 5]], "x", "unknown")
+        tl = Timeline().add(with_data, "first").add(unknown, "second")
+        frames = json.loads(tl.dump_options())["options"]
+        self.assertNotIn("datasetIndex", frames[0]["series"][0])
+        self.assertNotIn("datasetIndex", frames[1]["series"][0])
+        self.assertEqual(frames[1]["series"][0]["datasetId"], "unknown")
+
+    def test_timeline_replaces_datasets_with_transforms(self):
+        def get_chart(rows, dataset_id, limit):
+            chart = self._dataset_bar(rows, dataset_id).add_dataset(
+                from_dataset_id=dataset_id,
+                transform={
+                    "type": "filter",
+                    "config": {"dimension": "v", ">": limit},
+                },
+            )
+            chart.options["dataset"][1]["id"] = dataset_id + "-filter"
+            chart.options["series"][0]["datasetId"] = dataset_id + "-filter"
+            return chart
+
+        charts = [get_chart([["a", 5]], "x", 1), get_chart([["a", 50]], "y", 10)]
+        tl = Timeline().add(charts[0], "first").add(charts[1], "second")
+        for frame in json.loads(tl.dump_options())["options"]:
+            self.assertEqual(frame["dataset"][1]["fromDatasetIndex"], 0)
+            self.assertNotIn("fromDatasetId", frame["dataset"][1])
+            self.assertEqual(frame["series"][0]["datasetIndex"], 1)
+        # Only the output changes, a chart can still be used elsewhere
+        self.assertEqual(charts[0].options["series"][0]["datasetId"], "x-filter")
+        self.assertEqual(charts[0].options["dataset"][0]["id"], "x")
+
+    def test_timeline_keeps_datasets_with_the_same_structure(self):
+        tl = Timeline()
+        for value in (5, 50):
+            tl.add(self._dataset_bar([["a", value]], "x", "x"), str(value))
+        options = json.loads(tl.dump_options())
+        self.assertNotIn("replaceMerge", options["baseOption"]["timeline"])
+        for frame in options["options"]:
+            self.assertEqual(frame["dataset"][0]["id"], "x")
+            self.assertEqual(frame["series"][0]["datasetId"], "x")
+
+    def test_timeline_adds_datasets_to_custom_replacements(self):
+        for custom in ("legend", ["legend"]):
+            with self.subTest(custom=custom):
+                tl = Timeline()
+                tl.options["baseOption"]["timeline"]["replaceMerge"] = custom
+                tl.add(self._dataset_bar([["a", 5]], "x", "x"), "first")
+                tl.add(self._dataset_bar([["a", 50]], "y", "y"), "second")
+                tl.add(self._dataset_bar([["a", 7]], "z", "z"), "third")
+                self.assertEqual(
+                    tl.options["baseOption"]["timeline"]["replaceMerge"],
+                    ["legend", "dataset", "series"],
+                )
+
     def test_timeline_replaces_nothing_for_word_clouds_with_the_same_options(self):
         timeline = Timeline()
         for name in ("2025", "2026"):
