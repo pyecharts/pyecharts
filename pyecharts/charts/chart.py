@@ -146,7 +146,7 @@ class Chart(Base):
         markpoint_opts: types.MarkPoint = None,
         markline_opts: types.MarkLine = None,
         markarea_opts: types.MarkArea = None,
-        effect_opts: types.Effect = opts.EffectOpts(),
+        effect_opts: types.Effect = None,
         tooltip_opts: types.Tooltip = None,
         itemstyle_opts: types.ItemStyle = None,
         **kwargs,
