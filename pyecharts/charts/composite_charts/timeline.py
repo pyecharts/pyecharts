@@ -194,6 +194,13 @@ class Timeline(Base):
             if len(series_counts) > 1:
                 # A series that the next frame doesn't have would stay as well
                 replace.append("series")
+        elif len(series_counts) > 1:
+            # Ordinary charts can also leave extra series in a smaller frame.
+            replace = base["timeline"].get("replaceMerge") or []
+            if isinstance(replace, str):
+                replace = [replace]
+            if "series" not in replace:
+                replace = [*replace, "series"]
         else:
             return
         base.get("timeline").update(replaceMerge=replace)
