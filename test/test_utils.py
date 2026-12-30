@@ -50,6 +50,34 @@ class TestUtils(unittest.TestCase):
         js_code = utils.JsCode(fn)
         self.assertEqual(js_code.js_code, "--x_x--0_0--{}--x_x--0_0--".format(fn))
 
+    def test_replace_placeholder_keeps_surrounding_text(self):
+        first = utils.JsCode("formatLabel").js_code
+        second = utils.JsCode("formatValue").js_code
+        text = f'["说明", "{first}", "{second}", "tail"]'
+        self.assertEqual(
+            utils.replace_placeholder(text),
+            '["说明", formatLabel, formatValue, "tail"]',
+        )
+        self.assertEqual(
+            utils.replace_placeholder_with_quotes(text),
+            '["说明", "formatLabel", "formatValue", "tail"]',
+        )
+
+    def test_replace_placeholder_at_boundaries(self):
+        code = utils.JsCode("fn").js_code
+        self.assertEqual(utils.replace_placeholder(code), "fn")
+        self.assertEqual(utils.replace_placeholder(f'"{code}"{code}"'), "fnfn")
+        self.assertEqual(utils.replace_placeholder('"plain text"'), '"plain text"')
+        self.assertEqual(utils.replace_placeholder(""), "")
+
+    def test_replace_placeholder_returns_plain_text_for_str_subclasses(self):
+        class TemplateText(str):
+            pass
+
+        text = TemplateText("plain text")
+        self.assertIs(type(utils.replace_placeholder(text)), str)
+        self.assertIs(type(utils.replace_placeholder_with_quotes(text)), str)
+
     def test_ordered_set(self):
         s = utils.OrderedSet()
         s.add("a", "b", "c")
