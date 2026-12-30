@@ -48,6 +48,17 @@ class TestEngine(unittest.TestCase):
         ]
         assert chart.css_libs == expected_css_links
 
+    def test_generate_js_link_does_not_duplicate_css_links(self):
+        chart = Bar()
+        chart.js_dependencies.add("lmap-css")
+
+        RenderEngine.generate_js_link(chart)
+        first_css_libs = list(chart.css_libs)
+        RenderEngine.generate_js_link(chart)
+
+        assert len(first_css_libs) == 1
+        assert chart.css_libs == first_css_libs
+
     def test_import_iterable_new_location(self):
         # 在collections.abc不可用的情况下，尝试从collections导入
         with patch("collections.abc", side_effect=ImportError):
