@@ -7,7 +7,7 @@ from ...globals import ThemeType
 from ..basic_charts.heatmap import HeatMap
 from ..basic_charts.radar import Radar
 from ..basic_charts.scatter import _IndexedScatterData
-from ..chart import Base, Chart, RectChart
+from ..chart import Base, Chart, RectChart, _merge_datasets
 
 
 class Grid(Base):
@@ -50,6 +50,7 @@ class Grid(Base):
             # Keep grid indices local without copying the underlying series data.
             series = [item.copy() for item in chart.options["series"]]
             self.options["series"].extend(series)
+            _merge_datasets(self.options, chart.options, series)
 
         for key in ("visualMap", "dataZoom"):
             value = chart.options.get(key)

@@ -19,10 +19,6 @@ class FuzzyDict(dict):
         super(FuzzyDict, self).__init__()
         self.cutoff = cutoff
 
-        # short wrapper around some super (dict) methods
-        self._dict_contains = lambda key: super(FuzzyDict, self).__contains__(key)
-        self._dict_getitem = lambda key: super(FuzzyDict, self).__getitem__(key)
-
     def _search(self, lookfor: typing.Any, stop_on_first: bool = False):
         """Returns the value whose key best matches lookfor
 
@@ -31,8 +27,8 @@ class FuzzyDict(dict):
         """
 
         # if the item is in the dictionary then just return it
-        if self._dict_contains(lookfor):
-            return True, lookfor, self._dict_getitem(lookfor), 1
+        if super().__contains__(lookfor):
+            return True, lookfor, super().__getitem__(lookfor), 1
 
         # set up the fuzzy matching tool
         ratio_calc = difflib.SequenceMatcher()
@@ -64,7 +60,7 @@ class FuzzyDict(dict):
             if ratio > best_ratio:
                 best_ratio = ratio
                 best_key = key
-                best_match = self._dict_getitem(key)
+                best_match = super().__getitem__(key)
 
             if stop_on_first and ratio >= self.cutoff:
                 break
