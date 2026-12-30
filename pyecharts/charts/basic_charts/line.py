@@ -1,7 +1,13 @@
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import find_axis_index
 from ...globals import ChartType
+from .scatter import _IndexedScatterData
+
+
+def _pair_line_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
+    return [list(z) for z in zip(x_axis, y_axis)]
 
 
 class Line(RectChart):
@@ -71,17 +77,24 @@ class Line(RectChart):
             data = None if self.options.get("dataset") is not None else []
         elif all([isinstance(d, opts.LineItem) for d in y_axis]):
             data = y_axis
+        elif xaxis_index is None and xaxis_id is not None:
+            # 通过 ID 指定 X 轴：Grid 重新分配轴索引时会按最终的轴重新配对
+            axes = self.options.get("xAxis") or []
+            index = find_axis_index(axes, xaxis_id)
+            x_axis = None if index is None else axes[index].get("data")
+            if x_axis is None:
+                x_axis = getattr(self, "_xaxis_data", [])
+            data = _IndexedScatterData(x_axis, y_axis, pair_fn=_pair_line_data)
         else:
             # 合并 x 和 y 轴数据，避免当 X 轴的类型设置为 'value' 的时候，
             # X、Y 轴均显示 Y 轴数据
             try:
                 xaxis_index = xaxis_index or 0
-                data = [
-                    list(z)
-                    for z in zip(self.options["xAxis"][xaxis_index]["data"], y_axis)
-                ]
+                data = _pair_line_data(
+                    self.options["xAxis"][xaxis_index]["data"], y_axis
+                )
             except IndexError:
-                data = [list(z) for z in zip(self._xaxis_data, y_axis)]
+                data = _pair_line_data(self._xaxis_data, y_axis)
 
         self.options.get("series").append(
             {
