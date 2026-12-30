@@ -1,4 +1,6 @@
 import unittest
+from datetime import date
+from decimal import Decimal
 
 from pyecharts.commons import utils
 from pyecharts.datasets import EXTRA
@@ -63,6 +65,11 @@ class TestUtils(unittest.TestCase):
         mock_data_none = None
         none_res = utils.remove_key_with_none_value(mock_data_none)
         assert none_res == mock_data_none
+
+    def test_dump_geo_json_refuses_other_objects(self):
+        for value in (Decimal("1.5"), date(2025, 1, 1)):
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                utils.dump_geo_json({"properties": {"a": value}})
 
     def test_utils_remove_key_with_none_value_raise_value_error(self):
         import numpy as np

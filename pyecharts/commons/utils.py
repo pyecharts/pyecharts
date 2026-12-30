@@ -1,6 +1,8 @@
 import re
 from numbers import Real
 
+from jinja2.utils import htmlsafe_json_dumps
+
 from ..datasets import EXTRA, FILENAMES
 
 
@@ -66,6 +68,18 @@ def replace_placeholder_with_quotes(html: str) -> str:
 #         return obj
 #
 #     return (obj,)  # tuple
+
+
+def _unwrap_scalar(value):
+    # NumPy scalars, without a dependency on NumPy
+    if getattr(value, "ndim", None) == 0 and hasattr(value, "item"):
+        return value.item()
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def dump_geo_json(geo_json) -> str:
+    """Dump a custom map as JSON that is safe inside a script tag."""
+    return htmlsafe_json_dumps(geo_json, default=_unwrap_scalar)
 
 
 def _expand(dict_generator):
