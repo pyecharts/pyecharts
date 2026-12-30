@@ -1,5 +1,9 @@
 import re
+import sys
+from collections import UserDict, UserList, UserString
 from numbers import Real
+
+from jinja2.utils import htmlsafe_json_dumps
 
 from ..datasets import EXTRA, FILENAMES
 
@@ -66,6 +70,28 @@ def replace_placeholder_with_quotes(html: str) -> str:
 #         return obj
 #
 #     return (obj,)  # tuple
+
+
+# The kinds of NumPy scalars that are ordinary JSON numbers or booleans
+_NUMPY_KINDS = {"b": bool, "i": int, "u": int, "f": float}
+
+
+def _unwrap(value):
+    if isinstance(value, (UserDict, UserList, UserString)):
+        return value.data
+    # Not .item(): it returns a long double as a long double again. Whoever
+    # passes a NumPy scalar has imported NumPy, so it is not a dependency.
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.generic):
+        convert = _NUMPY_KINDS.get(value.dtype.kind)
+        if convert is not None:
+            return convert(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def dump_geo_json(geo_json) -> str:
+    """Dump a custom map as JSON that is safe inside a script tag."""
+    return htmlsafe_json_dumps(geo_json, default=_unwrap)
 
 
 def _expand(dict_generator):

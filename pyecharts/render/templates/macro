@@ -27,7 +27,7 @@
                 log('ECharts Map is not loaded')
                 return;
             }
-            echarts.registerMap('{{ c._geo_json_name }}', {{ c._geo_json }});
+            echarts.registerMap({{ c._geo_json_name | tojson }}, {{ c._geo_json_contents }});
         }));
     </script>
     {% endif %}

@@ -120,6 +120,10 @@ class Base(ChartMixin):
             self, "nb_jupyter_notebook.html", "nb_jupyter_lab.html"
         )
 
+    @property
+    def _geo_json_contents(self) -> str:
+        return utils.dump_geo_json(self._geo_json)
+
     def _use_theme(self):
         if self.theme not in ThemeType.BUILTIN_THEMES:
             self.js_dependencies.add(self.theme)

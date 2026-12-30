@@ -1,6 +1,9 @@
+import re
 import unittest
+from collections import UserDict, UserList
 from unittest.mock import patch
 
+import numpy as np
 import simplejson as json
 
 from pyecharts import options as opts
@@ -235,3 +238,88 @@ class TestMapChart(unittest.TestCase):
         c = Map()
         c.add_geo_json(geo_json=geo_json)
         self.assertEqual(c._geo_json, geo_json)
+
+    def test_map_registers_geo_json_as_json(self):
+        name = "Côte d'Ivoire"
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "name": "a",
+                        "parent": None,
+                        "capital": True,
+                        "note": "</script>",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        # shapely and __geo_interface__ use tuples
+                        "coordinates": (((0, 0), (1, 0), (1, 1), (0, 0)),),
+                    },
+                }
+            ],
+        }
+        chart = Map().add("", [("a", 1)], name)
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        self.assertEqual(
+            json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
+        )
+        self.assertNotIn("</script>", arguments)
+
+    def test_map_geo_json_with_user_containers(self):
+        properties = UserDict(name="a", info=UserDict(tags=UserList([1, "b"])))
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": UserList(
+                [
+                    {
+                        "type": "Feature",
+                        "properties": properties,
+                        "geometry": {"type": "Point", "coordinates": UserList([1, 0])},
+                    }
+                ]
+            ),
+        }
+        chart = Map().add("", [("a", 1)], "custom")
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        feature = json.loads(f"[{arguments}]")[1]["features"][0]
+        self.assertEqual(
+            feature["properties"], {"name": "a", "info": {"tags": [1, "b"]}}
+        )
+        self.assertEqual(feature["geometry"]["coordinates"], [1, 0])
+
+    def test_map_geo_json_with_numpy_scalars(self):
+        for scalar, value in (
+            (np.int64(5), 5),
+            (np.float32(1.5), 1.5),
+            (np.float64(1.5), 1.5),
+            (np.longdouble(1.5), 1.5),
+            (np.bool_(True), True),
+        ):
+            with self.subTest(scalar=type(scalar)):
+                geo_json = {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "a", "rank": scalar},
+                            "geometry": {"type": "Point", "coordinates": [scalar, 0]},
+                        }
+                    ],
+                }
+                chart = Map().add("", [("a", 1)], "custom")
+
+                content = chart.add_geo_json(geo_json).render_embed()
+
+                arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+                feature = json.loads(f"[{arguments}]")[1]["features"][0]
+                self.assertIs(type(feature["properties"]["rank"]), type(value))
+                self.assertEqual(feature["properties"]["rank"], value)
+                self.assertEqual(feature["geometry"]["coordinates"], [value, 0])
