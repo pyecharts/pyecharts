@@ -15,6 +15,7 @@ from pyecharts.charts import (
     Radar,
     ThemeRiver,
     Timeline,
+    WordCloud,
 )
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
@@ -62,6 +63,10 @@ def get_parallel_chart(axes: str, series_count: int = 1):
     for i in range(series_count):
         c.add(f"series {i}", [[1] * len(names)])
     return c
+
+
+def get_word_cloud_chart(**kwargs):
+    return WordCloud().add("", [("alpha", 50), ("beta", 40)], **kwargs)
 
 
 def merge_like_echarts(base: dict, frames: list):
@@ -223,6 +228,22 @@ class TestTimeLine(unittest.TestCase):
                 get_theme_river_chart(),
                 Pie().add("", [("a", 1)]),
             ],
+            "word cloud with a text style": [
+                get_word_cloud_chart(),
+                get_word_cloud_chart(
+                    textstyle_opts=opts.TextStyleOpts(font_family="monospace"),
+                    emphasis_shadow_blur=12,
+                ),
+                get_word_cloud_chart(),
+            ],
+            "word cloud with a text style in the last chart": [
+                get_word_cloud_chart(),
+                get_word_cloud_chart(textstyle_opts={"fontWeight": "bold"}),
+            ],
+            "word cloud with a position": [
+                get_word_cloud_chart(pos_left="5%"),
+                get_word_cloud_chart(),
+            ],
         }
         for name, charts in timelines.items():
             timeline = Timeline()
@@ -262,6 +283,23 @@ class TestTimeLine(unittest.TestCase):
 
     def test_timeline_replaces_nothing_for_other_charts(self):
         self.assertNotIn("replaceMerge", self.tl.options["baseOption"]["timeline"])
+
+    def test_timeline_replaces_nothing_for_word_clouds_with_the_same_options(self):
+        timeline = Timeline()
+        for name in ("2025", "2026"):
+            style = opts.TextStyleOpts(font_family="monospace", color=None)
+            timeline.add(get_word_cloud_chart(textstyle_opts=style), name)
+        self.assertNotIn("replaceMerge", timeline.options["baseOption"]["timeline"])
+
+    def test_timeline_preserves_custom_replacements_for_word_clouds(self):
+        timeline = Timeline()
+        timeline.options["baseOption"]["timeline"]["replaceMerge"] = "legend"
+        timeline.add(get_word_cloud_chart(), "2025")
+        timeline.add(get_word_cloud_chart(textstyle_opts={"color": "red"}), "2026")
+        self.assertEqual(
+            timeline.options["baseOption"]["timeline"]["replaceMerge"],
+            ["legend", "series"],
+        )
 
     def test_timeline_preserves_custom_replacements_for_bar_charts(self):
         for custom in ("legend", ["legend"], ["legend", "series"]):
