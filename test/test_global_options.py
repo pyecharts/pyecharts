@@ -15,6 +15,7 @@ from pyecharts.options.global_options import (
     CalendarYearLabelOpts,
     DatasetTransformOpts,
     Emphasis3DOpts,
+    EmphasisOpts,
     GridOuterOpts,
     InitOpts,
     MatrixDividerLineStyleOpts,
@@ -294,6 +295,15 @@ class TestGlobalOptions(unittest.TestCase):
         }
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
 
+    def test_emphasis_and_blur_label_line_show_is_optional(self):
+        for cls in (EmphasisOpts, BlurOpts):
+            with self.subTest(cls=cls.__name__):
+                # Not given: the state keeps the label line of the series
+                self.assertIsNone(cls().opts["labelLine"]["show"])
+                for is_show in (True, False):
+                    option = cls(is_show_label_line=is_show).opts
+                    self.assertIs(option["labelLine"]["show"], is_show)
+
     def test_visual_map_options_remove_none(self):
         option = VisualMapOpts(range_opacity=0.1)
         expected = {
@@ -471,7 +481,7 @@ class TestGlobalOptions(unittest.TestCase):
 
     def test_blur_options_remove_none(self):
         option = BlurOpts()
-        expected = {"labelLine": {"show": False}}
+        expected = {"labelLine": {}}
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
 
     def test_select_opts_remove_none(self):
