@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from unittest.mock import patch
 
 from pyecharts import options as opts
@@ -14,6 +15,11 @@ class TestBoxplotChart(unittest.TestCase):
                     Boxplot.prepare_data([missing, [1, 2, 3]]),
                     [[], [1, 1, 2, 3, 3]],
                 )
+
+    def test_prepare_data_decimal_quartiles(self):
+        sample = list(map(Decimal, ["0.1", "0.2", "0.3", "0.4"]))
+        expected = list(map(Decimal, ["0.1", "0.125", "0.25", "0.375", "0.4"]))
+        self.assertEqual(Boxplot.prepare_data([sample]), [expected])
 
     def test_prepare_data_short_samples(self):
         self.assertEqual(
