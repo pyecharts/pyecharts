@@ -8,6 +8,10 @@ from ...charts.chart import Base, _dataset_id
 class Timeline(Base):
     """
     `Timeline` provides functions like switching and playing between multiple charts.
+
+    If the charts differ in their datasets or in how their series refer to them, each
+    chart only uses its own datasets. A dataset then doesn't inherit options that it
+    leaves out, such as `sourceHeader`, from one with the same ID in another chart.
     """
 
     def __init__(
@@ -294,3 +298,9 @@ def _use_dataset_indices(frame: dict):
         resolve(dataset, "fromDatasetIndex", "fromDatasetId")
     for item in frame.get("series") or []:
         resolve(item, "datasetIndex", "datasetId")
+        if datasets and all(
+            item.get(key) is None for key in ("data", "datasetIndex", "datasetId")
+        ):
+            # ECharts uses the first dataset then, but a series with the same ID in
+            # the previous frame would leave its index behind
+            item["datasetIndex"] = 0

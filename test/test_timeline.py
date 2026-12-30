@@ -341,6 +341,35 @@ class TestTimeLine(unittest.TestCase):
             [bar(a, 7, "7"), bar(b), bar(c, "z", "z")], [[a], [b], [c]]
         )
 
+    def test_timeline_resets_the_dataset_of_a_series_with_the_same_id(self):
+        a, b, c = [["a", 5]], [["a", 50]], [["a", 100]]
+
+        def first():
+            chart = self._dataset_bar(c, "unused", index=1)
+            chart.add_dataset(source=[["p", "v"], *a])
+            chart.options["dataset"][1]["id"] = "shared"
+            chart.options["series"][0]["id"] = "stable"
+            return chart
+
+        second = self._dataset_bar(b, "shared")
+        second.options["series"][0]["id"] = "stable"
+        tl = self._assert_frame_rows([first(), second, first()], [[a], [b], [a]])
+        indices = [
+            frame["series"][0]["datasetIndex"]
+            for frame in json.loads(tl.dump_options())["options"]
+        ]
+        self.assertEqual(indices, [1, 0, 1])
+
+    def test_timeline_adds_no_dataset_index_to_other_series(self):
+        with_data = Bar().add_xaxis(["a"]).add_yaxis("s", [1], dataset_index=None)
+        with_data.add_dataset(source=[["p", "v"], ["a", 2]])
+        unknown = self._dataset_bar([["a", 5]], "x", "unknown")
+        tl = Timeline().add(with_data, "first").add(unknown, "second")
+        frames = json.loads(tl.dump_options())["options"]
+        self.assertNotIn("datasetIndex", frames[0]["series"][0])
+        self.assertNotIn("datasetIndex", frames[1]["series"][0])
+        self.assertEqual(frames[1]["series"][0]["datasetId"], "unknown")
+
     def test_timeline_replaces_datasets_with_transforms(self):
         def get_chart(rows, dataset_id, limit):
             chart = self._dataset_bar(rows, dataset_id).add_dataset(
