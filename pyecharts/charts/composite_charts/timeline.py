@@ -191,6 +191,10 @@ class Timeline(Base):
         ECharts merges the first frame into `baseOption` and each other frame into the
         one shown before, so these would stay on the screen. Therefore `baseOption`
         doesn't have them, and `replaceMerge` replaces them when the frame changes.
+
+        Word clouds with different options are replaced as well, but only without an `id`
+        or with another `id` in each frame. ECharts merges series with the same `id`, so
+        these keep the options that the next frame leaves out.
         """
         base = self.options.get("baseOption")
         # Which of them each frame has, for the parallel axes by name
