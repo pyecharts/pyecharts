@@ -68,9 +68,7 @@ class Pie(Chart):
                 data = [{"name": n, "value": v} for n, v in data_pair]
                 names = [n for n, _ in data_pair]
 
-            legend = self.options.get("legend")[0]
-            legend["data"].extend(name for name in names if name is not None)
-            legend["data"] = list(dict.fromkeys(legend["data"]))
+            self._extend_unique_legend(name for name in names if name is not None)
 
         if not radius:
             radius = ["0%", "75%"]
