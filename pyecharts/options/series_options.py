@@ -283,8 +283,9 @@ class MarkPointOpts(BasicOpts):
             "data": data,
         }
 
-        if animation_opts:
-            self.opts.update(**animation_opts.opts)
+        if isinstance(animation_opts, AnimationOpts):
+            animation_opts = animation_opts.opts
+        self.opts.update(animation_opts or {})
 
 
 class MarkLineItem(BasicOpts):
@@ -341,8 +342,9 @@ class MarkLineOpts(BasicOpts):
             "data": data,
         }
 
-        if animation_opts:
-            self.opts.update(**animation_opts.opts)
+        if isinstance(animation_opts, AnimationOpts):
+            animation_opts = animation_opts.opts
+        self.opts.update(animation_opts or {})
 
 
 class MarkAreaItem(BasicOpts):
@@ -394,8 +396,9 @@ class MarkAreaOpts(BasicOpts):
             "itemStyle": itemstyle_opts,
         }
 
-        if animation_opts:
-            self.opts.update(**animation_opts.opts)
+        if isinstance(animation_opts, AnimationOpts):
+            animation_opts = animation_opts.opts
+        self.opts.update(animation_opts or {})
 
 
 class EffectOpts(BasicOpts):

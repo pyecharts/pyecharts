@@ -1089,8 +1089,9 @@ class AxisOpts(BasicOpts):
             "minorSplitLine": minor_split_line_opts,
         }
 
-        if animation_opts:
-            self.opts.update(**animation_opts.opts)
+        if isinstance(animation_opts, AnimationOpts):
+            animation_opts = animation_opts.opts
+        self.opts.update(animation_opts or {})
 
 
 class GridOuterOpts(BasicOpts):
