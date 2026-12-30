@@ -2,7 +2,7 @@ from typing import Sequence
 
 from ... import options as opts
 from ... import types
-from ...charts.chart import Base
+from ...charts.chart import Base, _dataset_id
 
 
 class Timeline(Base):
@@ -202,8 +202,95 @@ class Timeline(Base):
             if "series" not in replace:
                 replace = [*replace, "series"]
         else:
+            replace = []
+
+        if self.__has_different_datasets():
+            # ECharts would merge a dataset and a reference to it with those of
+            # another frame, for example a new datasetIndex with an old datasetId
+            current = replace or base["timeline"].get("replaceMerge") or []
+            if isinstance(current, str):
+                current = [current]
+            replace = [
+                *current,
+                *(key for key in ("dataset", "series") if key not in current),
+            ]
+        if not replace:
             return
         base.get("timeline").update(replaceMerge=replace)
         # Series of the last chart would stay in the first frame, and ECharts can't
         # create a themeRiver series without its singleAxis
         base.update(series=[])
+
+    def __has_different_datasets(self) -> bool:
+        """
+        Whether the frames differ in their datasets, apart from the data in them, or
+        in the datasets that their series use.
+        """
+
+        def describe(frame: dict) -> tuple:
+            datasets = [
+                {
+                    # Merging replaces the data, but not a key that is missing
+                    key: key in ("source", "dimensions") or str(value)
+                    for key, value in dataset.items()
+                    if value is not None
+                }
+                for dataset in _as_list(frame.get("dataset"))
+            ]
+            series = [
+                (
+                    item.get("datasetIndex"),
+                    _dataset_id(item.get("datasetId")),
+                    item.get("data") is None,
+                )
+                for item in frame.get("series") or []
+            ]
+            return datasets, series
+
+        frames = self.options.get("options")
+        if not any(frame.get("dataset") for frame in frames):
+            return False
+        first = describe(frames[0])
+        return any(describe(frame) != first for frame in frames[1:])
+
+    def get_options(self) -> dict:
+        options = super().get_options()
+        replace = options["baseOption"]["timeline"].get("replaceMerge") or []
+        if "dataset" in replace:
+            for frame in options["options"]:
+                _use_dataset_indices(frame)
+        return options
+
+
+def _as_list(datasets) -> list:
+    if datasets is None:
+        return []
+    return [datasets] if isinstance(datasets, dict) else list(datasets)
+
+
+def _use_dataset_indices(frame: dict):
+    """
+    Replace the dataset IDs of a frame by indices, in place.
+
+    When ECharts replaces datasets, one whose ID was in the previous frame stays at
+    its old position, so an index could mean another dataset. Without IDs the
+    datasets of each frame are in their own order.
+    """
+    datasets = _as_list(frame.get("dataset"))
+    indices = {}
+    for i, dataset in enumerate(datasets):
+        dataset_id = _dataset_id(dataset.pop("id", None))
+        if dataset_id is not None:
+            indices.setdefault(dataset_id, i)
+
+    def resolve(item: dict, index_key: str, id_key: str):
+        index = indices.get(_dataset_id(item.get(id_key)))
+        if index is not None:
+            del item[id_key]
+            # ECharts prefers the index if there are both
+            item.setdefault(index_key, index)
+
+    for dataset in datasets:
+        resolve(dataset, "fromDatasetIndex", "fromDatasetId")
+    for item in frame.get("series") or []:
+        resolve(item, "datasetIndex", "datasetId")
