@@ -311,3 +311,33 @@ class TestChartClass(unittest.TestCase):
 
         self.assertEqual(content.count("echarts.min.js"), 1)
         self.assertEqual(content.count("ecStat.min.js"), 1)
+
+    def test_overlap_keeps_dataset_of_each_chart(self):
+        orders, prices = [["Jan", 2]], [["Jan", 5]]
+        line = Line().add_dataset(source=prices).add_yaxis("Price", None)
+        for _ in range(2):
+            bar = Bar().add_dataset(source=orders).add_yaxis("Orders", None)
+            options = bar.overlap(line).get_options()
+            self.assertEqual(
+                options["dataset"], [{"source": orders}, {"source": prices}]
+            )
+            self.assertEqual([s["datasetIndex"] for s in options["series"]], [0, 1])
+        # The added chart stays the same
+        self.assertIsNone(line.options["series"][0]["datasetIndex"])
+        self.assertEqual(len(line.options["dataset"]), 1)
+
+        # The same dataset ID in both charts
+        bar = Bar().add_dataset(source=orders).add_yaxis("Orders", None)
+        for chart in (bar, line):
+            chart.options["dataset"][0]["id"] = "x"
+            chart.options["series"][0].update(datasetIndex=None, datasetId="x")
+        options = bar.overlap(line).get_options()
+        self.assertEqual(options["series"][1]["datasetIndex"], 1)
+        self.assertNotIn("datasetId", options["series"][1])
+        self.assertEqual(line.options["series"][0]["datasetId"], "x")
+
+        # A chart without a dataset uses the one of the host
+        bar = Bar().add_dataset(source=orders).add_yaxis("Orders", None)
+        options = bar.overlap(Line().add_yaxis("Same", None)).get_options()
+        self.assertEqual(options["dataset"], [{"source": orders}])
+        self.assertNotIn("datasetIndex", options["series"][1])

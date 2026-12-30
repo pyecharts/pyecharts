@@ -60,15 +60,12 @@ class Funnel(Chart):
         self._append_color(color)
         if all([isinstance(d, opts.FunnelItem) for d in data_pair]):
             data = data_pair
-            for a in data_pair:
-                self._append_legend(a.opts.get("name"))
+            names = (item.opts.get("name") for item in data)
         else:
             data = [{"name": n, "value": v} for n, v in data_pair]
-            for a, _ in data_pair:
-                self._append_legend(a)
+            names = (item["name"] for item in data)
 
-        legend = self.options.get("legend")[0]
-        legend["data"] = list(dict.fromkeys(legend["data"]))
+        self._extend_unique_legend(names)
 
         self.options.get("series").append(
             {

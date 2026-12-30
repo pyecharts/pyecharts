@@ -80,7 +80,9 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return utils.remove_key_with_none_value(self.options)
+        return _bind_lines_to_xaxis(
+            utils.remove_key_with_none_value(self.options)
+        )
 
     def dump_options(self) -> str:
         return utils.replace_placeholder(
@@ -131,6 +133,40 @@ class Base(ChartMixin):
             self._render_cache[
                 "javascript"
             ] = self.load_javascript().load_javascript_contents()
+
+
+def _bind_lines_to_xaxis(options: dict) -> dict:
+    """
+    Write the axis index of lines that only have an `xAxisId`. ECharts fails to
+    draw an unknown ID, which gets the first axis. In a Timeline, the index of
+    another frame would take precedence over the ID. The options of the chart keep
+    only the ID, as Overlap or Grid can still add the axis later.
+    """
+    if not isinstance(options, dict):
+        return options
+    result = dict(options)
+    # Timeline keeps the options of its charts one level deeper.
+    if isinstance(options.get("baseOption"), dict):
+        result["baseOption"] = _bind_lines_to_xaxis(options["baseOption"])
+        result["options"] = [
+            _bind_lines_to_xaxis(frame) for frame in options.get("options") or []
+        ]
+        return result
+    axes, series = options.get("xAxis"), options.get("series")
+    if not axes or not isinstance(series, list):
+        return result
+    axes = axes if isinstance(axes, list) else [axes]
+
+    def bind(item):
+        if not isinstance(item, dict) or item.get("type") != "line":
+            return item
+        if item.get("xAxisId") is None or item.get("xAxisIndex") is not None:
+            return item
+        index = utils.find_axis_index(axes, item["xAxisId"])
+        return {**item, "xAxisIndex": index or 0}
+
+    result["series"] = [bind(item) for item in series]
+    return result
 
 
 def default(o):

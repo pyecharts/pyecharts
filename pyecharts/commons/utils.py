@@ -1,4 +1,5 @@
 import re
+from numbers import Real
 
 from ..datasets import EXTRA, FILENAMES
 
@@ -104,6 +105,26 @@ def _clean_array(myarray):
 
         else:
             yield value
+
+
+def _axis_id_key(axis_id) -> str:
+    # JavaScript has one number type, so 7.0 becomes "7". Strings stay as they are.
+    if isinstance(axis_id, Real) and axis_id == axis_id // 1:
+        return str(int(axis_id))
+    return str(axis_id)
+
+
+def find_axis_index(axes, axis_id):
+    """Index of the axis with this ID. ECharts compares IDs as strings, so 7 is "7"."""
+    if axis_id is None:
+        return None
+    key = _axis_id_key(axis_id)
+    for index, axis in enumerate(axes):
+        if not isinstance(axis, dict) or axis.get("id") is None:
+            continue
+        if _axis_id_key(axis["id"]) == key:
+            return index
+    return None
 
 
 def remove_key_with_none_value(incoming_dict):

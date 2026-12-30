@@ -260,8 +260,10 @@ class Geo(GeoChartBase):
         for n, v in data_pair:
             try:
                 if type_ == ChartType.LINES:
-                    f, t = self.get_coordinate(n), self.get_coordinate(v)
-                    result.append({"name": "{}->{}".format(n, v), "coords": [f, t]})
+                    coords = [self.get_coordinate(n), self.get_coordinate(v)]
+                    if None in coords:
+                        raise TypeError("No coordinates for one end of the line")
+                    result.append({"name": "{}->{}".format(n, v), "coords": coords})
                 else:
                     lng, lat = self.get_coordinate(n)
                     result.append({"name": n, "value": [lng, lat, v]})

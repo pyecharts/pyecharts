@@ -1,4 +1,5 @@
 import datetime
+import json
 import random
 import unittest
 from unittest.mock import patch
@@ -8,6 +9,39 @@ from pyecharts.charts import Calendar
 
 
 class TestCalendarChart(unittest.TestCase):
+    def test_calendar_add_after_reset_to_none(self):
+        first = {"range": "2024"}
+        second = {"range": "2025"}
+        for value, expected in [(first, [first]), ([first, second], [first, second])]:
+            with self.subTest(calendar_opts=value):
+                chart = Calendar()
+                chart.options["calendar"] = None
+                chart.add("year", [["2024-01-01", 1]], calendar_opts=value)
+                self.assertEqual(json.loads(chart.dump_options())["calendar"], expected)
+
+    def test_calendar_list_preserves_series_indices(self):
+        calendars = [opts.CalendarOpts(range_="2024"), {"range": "2025"}]
+        chart = (
+            Calendar()
+            .add("2024", [["2024-01-01", 1]], calendar_opts=calendars, calendar_index=0)
+            .add("2025", [["2025-01-01", 2]], calendar_index=1)
+        )
+        options = json.loads(chart.dump_options())
+        self.assertEqual(len(options["calendar"]), 2)
+        for series in options["series"]:
+            calendar = options["calendar"][series["calendarIndex"]]
+            self.assertEqual(calendar["range"], series["name"])
+
+    def test_calendar_list_appends_to_existing_calendar(self):
+        chart = (
+            Calendar()
+            .add("first", [], calendar_opts={"range": "2024"})
+            .add("second", [], calendar_opts=[{"range": "2025"}, {"range": "2026"}])
+        )
+        self.assertEqual(
+            json.loads(chart.dump_options())["calendar"],
+            [{"range": "2024"}, {"range": "2025"}, {"range": "2026"}],
+        )
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_calendar_base(self, fake_writer):
