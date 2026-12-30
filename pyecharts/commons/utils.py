@@ -1,4 +1,5 @@
 import re
+import sys
 from numbers import Real
 
 from jinja2.utils import htmlsafe_json_dumps
@@ -70,10 +71,18 @@ def replace_placeholder_with_quotes(html: str) -> str:
 #     return (obj,)  # tuple
 
 
+# The kinds of NumPy scalars that are ordinary JSON numbers or booleans
+_NUMPY_KINDS = {"b": bool, "i": int, "u": int, "f": float}
+
+
 def _unwrap_scalar(value):
-    # NumPy scalars, without a dependency on NumPy
-    if getattr(value, "ndim", None) == 0 and hasattr(value, "item"):
-        return value.item()
+    # Not .item(): it returns a long double as a long double again. Whoever
+    # passes a NumPy scalar has imported NumPy, so it is not a dependency.
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.generic):
+        convert = _NUMPY_KINDS.get(value.dtype.kind)
+        if convert is not None:
+            return convert(value)
     raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
 
 
