@@ -1,5 +1,6 @@
 import re
 import sys
+from collections import UserDict, UserList, UserString
 from numbers import Real
 
 from jinja2.utils import htmlsafe_json_dumps
@@ -75,7 +76,9 @@ def replace_placeholder_with_quotes(html: str) -> str:
 _NUMPY_KINDS = {"b": bool, "i": int, "u": int, "f": float}
 
 
-def _unwrap_scalar(value):
+def _unwrap(value):
+    if isinstance(value, (UserDict, UserList, UserString)):
+        return value.data
     # Not .item(): it returns a long double as a long double again. Whoever
     # passes a NumPy scalar has imported NumPy, so it is not a dependency.
     numpy = sys.modules.get("numpy")
@@ -88,7 +91,7 @@ def _unwrap_scalar(value):
 
 def dump_geo_json(geo_json) -> str:
     """Dump a custom map as JSON that is safe inside a script tag."""
-    return htmlsafe_json_dumps(geo_json, default=_unwrap_scalar)
+    return htmlsafe_json_dumps(geo_json, default=_unwrap)
 
 
 def _expand(dict_generator):
