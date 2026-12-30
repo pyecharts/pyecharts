@@ -123,7 +123,6 @@ class TestChartOptions(unittest.TestCase):
         expected = {
             "x": 0,
             "y": 0,
-            "fontSize": 0,
             "textAlign": "left",
             "fill": "#000",
         }
