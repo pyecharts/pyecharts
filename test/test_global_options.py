@@ -315,6 +315,48 @@ class TestGlobalOptions(unittest.TestCase):
         }
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
 
+    def test_visual_map_item_size(self):
+        for is_piecewise, sizes, expected in (
+            (False, {}, (20, 140)),
+            (False, {"item_width": 30}, (30, 140)),
+            (False, {"item_height": 200}, (20, 200)),
+            (True, {}, (20, 14)),
+            (True, {"item_width": 30}, (30, 14)),
+            (True, {"item_height": 20}, (20, 20)),
+            (True, {"item_width": 30, "item_height": 20}, (30, 20)),
+        ):
+            with self.subTest(is_piecewise=is_piecewise, sizes=sizes):
+                option = VisualMapOpts(is_piecewise=is_piecewise, **sizes).opts
+                self.assertEqual(
+                    (option["itemWidth"], option["itemHeight"]), expected
+                )
+
+    def test_visual_map_item_size_none_is_left_to_the_theme(self):
+        for is_piecewise, height in ((False, 140), (True, 14)):
+            for item_width, item_height, expected in (
+                (None, None, {}),
+                (None, 80, {"itemHeight": 80}),
+                (30, None, {"itemWidth": 30}),
+                (None, 0, {"itemHeight": height}),
+                (0, None, {"itemWidth": 20}),
+            ):
+                with self.subTest(
+                    is_piecewise=is_piecewise,
+                    item_width=item_width,
+                    item_height=item_height,
+                ):
+                    option = remove_key_with_none_value(
+                        VisualMapOpts(
+                            is_piecewise=is_piecewise,
+                            item_width=item_width,
+                            item_height=item_height,
+                        ).opts
+                    )
+                    sizes = {
+                        k: option[k] for k in ("itemWidth", "itemHeight") if k in option
+                    }
+                    self.assertEqual(sizes, expected)
+
     def test_visual_map_continuous_options(self):
         option = VisualMapOpts(
             type_="continuous",
