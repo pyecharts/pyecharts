@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -9,6 +10,11 @@ v2 = [(5000, 14000, 28000, 31000, 42000, 21000)]
 
 
 class TestRadarChart(unittest.TestCase):
+    def test_radar_split_area_stays_transparent_by_default(self):
+        c = Radar().add_schema(schema=[opts.RadarIndicatorItem(name="a", max_=1)])
+        option = json.loads(c.dump_options_with_quotes())
+        self.assertEqual(option["radar"][0]["splitArea"]["areaStyle"], {"opacity": 0})
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_radar_base(self, fake_writer):
         c = (

@@ -17,6 +17,7 @@ from pyecharts.options.series_options import (
     MarkPointOpts,
     MinorTickOpts,
     MinorSplitLineOpts,
+    SplitAreaOpts,
     TreeMapBreadcrumbOpts,
 )
 
@@ -226,6 +227,15 @@ class TestSeriesOptions(unittest.TestCase):
                     remove_key_with_none_value(option.opts)["lineStyle"],
                 )
         self.assertIsNone(linestyle_opts.opts["type"])
+
+    def test_split_area_is_visible_by_default(self):
+        # An opacity of 0 would hide it, any other one would override the theme
+        line = Line().set_global_opts(
+            yaxis_opts=AxisOpts(splitarea_opts=SplitAreaOpts(is_show=True))
+        )
+        split_area = json.loads(line.dump_options_with_quotes())["yAxis"][0]["splitArea"]
+        self.assertIs(split_area["show"], True)
+        self.assertNotIn("opacity", split_area.get("areaStyle", {}))
 
     def test_area_color_in_item_styles(self):
         op = ItemStyleOpts(area_color="red")
