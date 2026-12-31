@@ -13,6 +13,8 @@ from pyecharts.charts import (
     Geo,
     Grid,
     Map,
+    Map3D,
+    MapGlobe,
     Parallel,
     Pie,
     Polar,
@@ -727,18 +729,30 @@ class TestTimelineCustomMaps(unittest.TestCase):
             geo = Geo().add_schema(maptype=name)
             return Grid().add(geo, grid_opts=opts.GridOpts())
 
+        def three_d(name: str) -> Map3D:
+            return Map3D().add_schema(maptype=name)
+
+        def globe(name: str) -> MapGlobe:
+            return MapGlobe().add_schema(maptype=name)
+
         def custom(name: str) -> Map:
             return self._map(name, _custom_map())
 
+        # The names of registered files are up to the user
+        files = ["my-map", "echarts-my-map", "themes/my-map"]
         for name, first, second in (
             ("china", built_in, custom),
             ("china", custom, built_in),
             ("china", grid, custom),
-            ("from register_files", built_in, custom),
+            ("china", three_d, custom),
+            ("china", globe, custom),
+            *((file, built_in, custom) for file in files),
+            *((file, custom, grid) for file in files),
+            ("roma", built_in, custom),
             ("from register_url", built_in, custom),
         ):
             with self.subTest(name=name, first=first, second=second), patch.dict(
-                FILENAMES, {"from register_files": ["my-map", "js"]}
+                FILENAMES, {file: [file, "js"] for file in (*files, "roma")}
             ), patch.dict(
                 EXTRA, {"https://a.b/": {"from register_url": ["my-map", "js"]}}
             ):
@@ -752,15 +766,20 @@ class TestTimelineCustomMaps(unittest.TestCase):
     def test_timeline_accepts_custom_map_next_to_a_built_in_map(self):
         built_in = Map(opts.InitOpts(theme="roma")).add("", [("a", 1)], "china")
         built_in.render_embed()
-        # "china2" is similar to "china", and "roma" is also a theme
-        for name in ("china2", "roma"):
-            with self.subTest(name=name):
+        built_in.js_dependencies.add("my-plugin")
+        # "china2" is similar to "china", "roma" is also a theme, and "my-plugin"
+        # a file that isn't a map
+        for name in ("china2", "roma", "my-plugin"):
+            with self.subTest(name=name), patch.dict(
+                FILENAMES, {"my-plugin": ["my-plugin", "js"]}
+            ):
                 timeline = (
                     Timeline()
                     .add(built_in, "1")
                     .add(self._map(name, _custom_map()), "2")
-                    .add(Map().add("", [("a", 1)], name), "3")
                 )
+                if name != "my-plugin":
+                    timeline.add(Map().add("", [("a", 1)], name), "3")
 
                 self.assertEqual(
                     _registered_maps(timeline.render_embed()), [[name, _custom_map()]]
