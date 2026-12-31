@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable
 from itertools import chain
 from numbers import Number, Real
@@ -17,6 +18,13 @@ def _dataset_id(value) -> Optional[str]:
     if isinstance(value, Real) and value == value // 1:
         value = int(value)
     return None if value is None else str(value)
+
+
+def _has_plain_text(value) -> bool:
+    # whether JavaScript writes the number the same way as _dataset_id()
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    return abs(value) <= 2**53 and "e" not in str(_dataset_id(value))
 
 
 def _merge_datasets(options: dict, chart_options: dict, series: list):
@@ -354,7 +362,10 @@ class RectChart(Chart):
         index, axis_id = series.get(f"{axis}Index"), series.get(f"{axis}Id")
         if index is None and axis_id is not None:
             return find_axis_index(self.options[axis], axis_id)
-        return index or 0
+        index = index or 0
+        # 1.0 is a valid index in JavaScript, but not for a Python list
+        is_valid = isinstance(index, Real) and index >= 0 and index % 1 == 0
+        return int(index) if is_valid else None
 
     def _has_reversed_points(self, series: dict) -> bool:
         # Line, Scatter and EffectScatter store [x, y] rows instead of plain values
@@ -393,13 +404,20 @@ class RectChart(Chart):
             series["data"] = rows = list(data)
             self._reversed_points.append((rows, data))
             is_first_axis = self._axis_index(series, "yAxis") == 0
-            for i, (row, label) in enumerate(zip(rows, self._xaxis_data)):
+            labels = list(self._xaxis_data)
+            counts = Counter(map(_dataset_id, labels))
+            for i, (row, label) in enumerate(zip(rows, labels)):
                 if not isinstance(row, list) or len(row) < 2:
                     continue
                 if _same_data(row[0], label, same_nan=True):
-                    # on an axis with labels, ECharts takes a number for an index
-                    is_index = is_first_axis and isinstance(label, Number)
-                    rows[i] = [row[1], i if is_index else row[0], *row[2:]]
+                    position = row[0]
+                    if is_first_axis and isinstance(label, Number):
+                        # On an axis with labels, ECharts takes a number for an
+                        # index. The text finds the label on any chart's axis.
+                        text = _dataset_id(label)
+                        is_text = counts[text] == 1 and _has_plain_text(label)
+                        position = text if is_text else i
+                    rows[i] = [row[1], position, *row[2:]]
 
     def overlap(self, chart: Base):
         from .basic_charts.scatter import _IndexedScatterData
