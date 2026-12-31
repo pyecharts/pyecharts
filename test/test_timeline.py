@@ -1,6 +1,8 @@
 import json
 import random
+import re
 import unittest
+from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import (
@@ -9,6 +11,7 @@ from pyecharts.charts import (
     Calendar,
     Geo,
     Grid,
+    Map,
     Parallel,
     Pie,
     Polar,
@@ -19,6 +22,7 @@ from pyecharts.charts import (
 )
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
+from pyecharts.globals import CurrentConfig, NotebookType
 
 
 def get_bar_3d_chart(i: int):
@@ -621,3 +625,75 @@ class TestTimeLine(unittest.TestCase):
             assert "xAxis3D" in t
             assert "yAxis3D" in t
             assert "zAxis3D" in t
+
+
+def _custom_map(size: int = 1) -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "a"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [size, 0], [size, size], [0, 0]]],
+                },
+            }
+        ],
+    }
+
+
+def _registered_maps(content: str) -> list:
+    """The arguments of registerMap(), which has to come before init()"""
+    before_init = content.split("echarts.init(")[0]
+    assert content.count("registerMap(") == before_init.count("registerMap(")
+    return [
+        json.loads(f"[{arguments}]")
+        for arguments in re.findall(r"registerMap\((.+)\);", before_init)
+    ]
+
+
+class TestTimelineCustomMaps(unittest.TestCase):
+    @staticmethod
+    def _map(name: str, geo_json: dict) -> Map:
+        return Map().add_geo_json(geo_json).add("", [("a", 1)], name)
+
+    def test_timeline_registers_custom_maps(self):
+        first, second = _custom_map(1), _custom_map(2)
+        timeline = (
+            Timeline()
+            .add(self._map("first", first), "1")
+            .add(self._map("second", second), "2")
+            .add(self._map("first", _custom_map(1)), "3")
+            .add(Map().add("", [("a", 1)], "china"), "4")
+        )
+        expected = [["first", first], ["second", second]]
+
+        for _ in range(2):
+            self.assertEqual(_registered_maps(timeline.render_embed()), expected)
+
+        for notebook_type in (NotebookType.JUPYTER_NOTEBOOK, NotebookType.JUPYTER_LAB):
+            with self.subTest(notebook_type=notebook_type), patch.object(
+                CurrentConfig, "NOTEBOOK_TYPE", notebook_type
+            ):
+                content = timeline.render_notebook().data
+                self.assertEqual(_registered_maps(content), expected)
+
+    def test_timeline_registers_custom_maps_of_grid(self):
+        geo_json = _custom_map()
+        geo = Geo().add_geo_json(geo_json).add_schema(maptype="custom")
+        grid = Grid().add(geo, grid_opts=opts.GridOpts())
+
+        timeline = Timeline().add(grid, "1").add(grid, "2")
+
+        self.assertEqual(
+            _registered_maps(timeline.render_embed()), [["custom", geo_json]]
+        )
+
+    def test_timeline_refuses_two_custom_maps_with_the_same_name(self):
+        timeline = Timeline().add(self._map("custom", _custom_map(1)), "1")
+
+        with self.assertRaisesRegex(ValueError, "custom"):
+            timeline.add(self._map("custom", _custom_map(2)), "2")
+
+        self.assertEqual(len(timeline.options["options"]), 1)

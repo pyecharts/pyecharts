@@ -1,3 +1,5 @@
+import json
+import re
 import unittest
 from unittest.mock import patch
 
@@ -928,3 +930,58 @@ class TestGridComponent(unittest.TestCase):
         for chart in (first, second):
             chart.options["dataset"] = chart.options["dataset"][0]
         self.assertEqual(self._series_sources(self._grid(first, second)), [a, b])
+
+
+def _custom_map(size: int = 1) -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "a"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [size, 0], [size, size], [0, 0]]],
+                },
+            }
+        ],
+    }
+
+
+def _registered_maps(content: str) -> list:
+    """The arguments of registerMap(), which has to come before init()"""
+    before_init = content.split("echarts.init(")[0]
+    assert content.count("registerMap(") == before_init.count("registerMap(")
+    return [
+        json.loads(f"[{arguments}]")
+        for arguments in re.findall(r"registerMap\((.+)\);", before_init)
+    ]
+
+
+class TestGridCustomMaps(unittest.TestCase):
+    def test_grid_registers_custom_maps(self):
+        first, second = _custom_map(1), _custom_map(2)
+        geos = [
+            Geo().add_geo_json(geo_json).add_schema(maptype=name)
+            for name, geo_json in (("first", first), ("second", second))
+        ]
+        grid = Grid()
+        for geo in (*geos, geos[0]):
+            grid.add(geo, grid_opts=opts.GridOpts())
+
+        self.assertEqual(
+            _registered_maps(grid.render_embed()),
+            [["first", first], ["second", second]],
+        )
+
+    def test_grid_refuses_two_custom_maps_with_the_same_name(self):
+        grid = Grid()
+        for size in (1, 2):
+            geo = Geo().add_geo_json(_custom_map(size)).add_schema(maptype="custom")
+            if size == 1:
+                grid.add(geo, grid_opts=opts.GridOpts())
+                continue
+            with self.assertRaisesRegex(ValueError, "custom"):
+                grid.add(geo, grid_opts=opts.GridOpts())
+
+        self.assertEqual(len(grid.options["geo"]), 1)
