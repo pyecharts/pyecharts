@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -6,6 +7,11 @@ from pyecharts import options as opts
 
 
 class TestGaugeChart(unittest.TestCase):
+    def test_gauge_dict_items(self):
+        item = {"name": "A", "value": 1, "itemStyle": {"color": "red"}}
+        chart = Gauge().add("a", [item, ("B", 2)])
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual([item, {"name": "B", "value": 2}], data[:2])
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_gauge_base(self, fake_writer):

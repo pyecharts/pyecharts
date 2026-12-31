@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +8,14 @@ from pyecharts.faker import Faker
 
 
 class TestFunnelChart(unittest.TestCase):
+    def test_funnel_dict_items(self):
+        item = {"name": "A", "value": 1, "itemStyle": {"color": "red"}}
+        chart = Funnel().add("a", [item, ("B", 2), opts.FunnelItem("C", 3)])
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual([item, {"name": "B", "value": 2}], data[:2])
+        self.assertEqual(["A", "B", "C"], chart.options["legend"][0]["data"])
+        self.assertEqual("C", data[2]["name"])
+
     def test_custom_legend_entries(self):
         first = {"name": "A", "icon": "circle"}
         entries = [first, "B", "A", {"name": "A", "icon": "rect"}]
