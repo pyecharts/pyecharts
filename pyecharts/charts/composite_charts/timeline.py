@@ -26,6 +26,23 @@ def _word_cloud_options(frame: dict) -> list:
     ]
 
 
+def _given_keys(frame: dict, component: str, *path: str) -> list:
+    """
+    Get the keys that each item of a component sets at a path, such as
+    `splitArea.areaStyle`. ECharts takes the ones that are left out from the frame
+    shown before, and not from the theme or the normal state.
+    """
+    result = []
+    for item in _as_list(frame.get(component)):
+        for key in path:
+            item = getattr(item, "opts", item)
+            item = item.get(key) if isinstance(item, dict) else None
+        item = getattr(item, "opts", item)
+        given = item if isinstance(item, dict) else {}
+        result.append({key for key, value in given.items() if value is not None})
+    return result
+
+
 class Timeline(Base):
     """
     `Timeline` provides functions like switching and playing between multiple charts.
@@ -252,6 +269,19 @@ class Timeline(Base):
                 *current,
                 *(key for key in ("dataset", "series") if key not in current),
             ]
+        # An axis that leaves out a style of its split area would keep the one of
+        # another frame, also of the last one, which is in `baseOption`
+        for axis in ("xAxis", "yAxis", "radiusAxis", "angleAxis"):
+            styles = [
+                _given_keys(frame, axis, "splitArea", "areaStyle")
+                for frame in self.options.get("options")
+            ]
+            if any(style != styles[0] for style in styles):
+                current = replace or base["timeline"].get("replaceMerge") or []
+                if isinstance(current, str):
+                    current = [current]
+                replace = [*current, *([] if axis in current else [axis])]
+                base.pop(axis, None)
         if not replace:
             return
         base.get("timeline").update(replaceMerge=replace)

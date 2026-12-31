@@ -830,3 +830,27 @@ class TestTimelineCustomMaps(unittest.TestCase):
             timeline.add(self._map("custom", _custom_map(2)), "2")
 
         self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_split_area_style_stays_in_its_frame(self):
+        def get_timeline(*styles):
+            tl = Timeline()
+            for i, style in enumerate(styles):
+                split_area = opts.SplitAreaOpts(**style)
+                bar = Bar().add_xaxis(["a", "b"]).add_yaxis("", [1, 2])
+                bar.set_global_opts(yaxis_opts=opts.AxisOpts(splitarea_opts=split_area))
+                tl.add(bar, str(i))
+            return tl.options.get("baseOption")
+
+        hidden = {"areastyle_opts": opts.AreaStyleOpts(opacity=0, color=["red"])}
+        half = {"areastyle_opts": opts.AreaStyleOpts(opacity=0.5, color=["blue"])}
+        # ECharts would merge the style into the frame that leaves it to the theme
+        for styles in (({}, hidden), (hidden, {}), ({}, half)):
+            with self.subTest(styles=styles):
+                base = get_timeline(*styles)
+                self.assertEqual(base["timeline"].get("replaceMerge"), ["yAxis"])
+                self.assertNotIn("yAxis", base)
+        for styles in (({}, {}), (hidden, half)):
+            with self.subTest(styles=styles):
+                base = get_timeline(*styles)
+                self.assertNotIn("replaceMerge", base["timeline"])
+                self.assertIn("yAxis", base)
