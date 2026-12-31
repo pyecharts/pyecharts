@@ -26,6 +26,23 @@ def _word_cloud_options(frame: dict) -> list:
     ]
 
 
+def _given_keys(frame: dict, component: str, *path: str) -> list:
+    """
+    Get the keys that each item of a component sets at a path, such as
+    `emphasis.labelLine`. ECharts takes the ones that are left out from the frame
+    shown before, and not from the theme or the normal state.
+    """
+    result = []
+    for item in _as_list(frame.get(component)):
+        for key in path:
+            item = getattr(item, "opts", item)
+            item = item.get(key) if isinstance(item, dict) else None
+        item = getattr(item, "opts", item)
+        given = item if isinstance(item, dict) else {}
+        result.append({key for key, value in given.items() if value is not None})
+    return result
+
+
 class Timeline(Base):
     """
     `Timeline` provides functions like switching and playing between multiple charts.
@@ -223,6 +240,18 @@ class Timeline(Base):
         # would keep the options that only the frame before has, e.g. its font
         replace_series = len(series_counts) > 1 or any(
             word_cloud != word_clouds[0] for word_cloud in word_clouds
+        )
+        # A label line that a state leaves out would keep the one of another frame
+        label_lines = [
+            [
+                "show" in keys
+                for state in ("emphasis", "blur")
+                for keys in _given_keys(frame, "series", state, "labelLine")
+            ]
+            for frame in self.options.get("options")
+        ]
+        replace_series = replace_series or any(
+            label_line != label_lines[0] for label_line in label_lines
         )
 
         if any(frame != frames[0] for frame in frames):

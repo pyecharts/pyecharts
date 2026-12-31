@@ -830,3 +830,22 @@ class TestTimelineCustomMaps(unittest.TestCase):
             timeline.add(self._map("custom", _custom_map(2)), "2")
 
         self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_label_line_of_a_state_stays_in_its_frame(self):
+        def get_timeline(*shows):
+            tl = Timeline()
+            for i, is_show in enumerate(shows):
+                emphasis = opts.EmphasisOpts(is_show_label_line=is_show)
+                pie = Pie().add("", [("a", 1), ("b", 2)], emphasis_opts=emphasis)
+                tl.add(pie, str(i))
+            return tl.options.get("baseOption")
+
+        # ECharts would merge the label line into the frame that leaves it out
+        for shows in ((None, True), (True, None), (None, False), (False, None)):
+            with self.subTest(shows=shows):
+                base = get_timeline(*shows)
+                self.assertEqual(base["timeline"].get("replaceMerge"), ["series"])
+                self.assertEqual(base["series"], [])
+        for shows in ((None, None), (True, False)):
+            with self.subTest(shows=shows):
+                self.assertNotIn("replaceMerge", get_timeline(*shows)["timeline"])
