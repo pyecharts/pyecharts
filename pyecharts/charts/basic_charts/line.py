@@ -6,20 +6,23 @@ from ...globals import ChartType
 from .scatter import _IndexedScatterData
 
 
-def _is_complete_line_item(point) -> bool:
-    return isinstance(point, opts.LineItem) or (
-        isinstance(point, dict) and isinstance(point.get("value"), (list, tuple))
-    )
+def _has_line_coordinates(point) -> bool:
+    if isinstance(point, opts.LineItem):
+        point = point.opts
+    return isinstance(point, dict) and isinstance(point.get("value"), (list, tuple))
 
 
 def _pair_line_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
+    if x_axis is None or len(x_axis) == 0:
+        return y_axis
     data = []
     for x, y in zip(x_axis, y_axis):
-        if _is_complete_line_item(y):
+        if _has_line_coordinates(y):
             data.append(y)
-        elif isinstance(y, dict):
+        elif isinstance(y, (dict, opts.LineItem)):
             # ECharts reads coordinates from value, alongside the item's metadata.
-            data.append({**y, "value": [x, y.get("value")]})
+            item = y.opts if isinstance(y, opts.LineItem) else y
+            data.append({**item, "value": [x, item.get("value")]})
         else:
             data.append([x, y])
     return data
@@ -90,7 +93,10 @@ class Line(RectChart):
         elif not y_axis:
             # 空列表：当 chart 自身设置了 dataset 时走 dataset 路径，否则保持空列表
             data = None if self.options.get("dataset") is not None else []
-        elif all(_is_complete_line_item(d) for d in y_axis):
+        elif all(isinstance(d, opts.LineItem) for d in y_axis):
+            # 保留纯 LineItem 的用法，数字类目名不能当作类目索引。
+            data = y_axis
+        elif all(_has_line_coordinates(d) for d in y_axis):
             data = y_axis
         elif xaxis_index is None and xaxis_id is not None:
             # 通过 ID 指定 X 轴：Grid 重新分配轴索引时会按最终的轴重新配对
@@ -106,7 +112,7 @@ class Line(RectChart):
             try:
                 xaxis_index = xaxis_index or 0
                 data = _pair_line_data(
-                    self.options["xAxis"][xaxis_index]["data"], y_axis
+                    self.options["xAxis"][xaxis_index].get("data"), y_axis
                 )
             except IndexError:
                 data = _pair_line_data(self._xaxis_data, y_axis)

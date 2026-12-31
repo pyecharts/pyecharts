@@ -1,3 +1,4 @@
+import json
 import unittest
 from itertools import permutations
 from unittest.mock import patch
@@ -77,6 +78,30 @@ class TestLineChart(unittest.TestCase):
             ],
         )
         self.assertEqual([point["value"] for point in points], [2, 0])
+
+    def test_line_mixed_items_on_numeric_axis(self):
+        item = opts.LineItem(name="two", value=2, symbol="triangle")
+        explicit = opts.LineItem(name="four", value=[12, 4])
+        chart = (
+            Line()
+            .add_xaxis([1, 2.2, 6.5, 9])
+            .add_yaxis("series", [1, item, {"value": 3}, explicit])
+            .set_global_opts(xaxis_opts=opts.AxisOpts(type_="value"))
+        )
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(data[0], [1, 1])
+        self.assertEqual(data[1]["value"], [2.2, 2])
+        self.assertEqual(data[1]["name"], "two")
+        self.assertEqual(data[1]["symbol"], "triangle")
+        self.assertEqual(data[2]["value"], [6.5, 3])
+        self.assertEqual(data[3]["value"], [12, 4])
+        self.assertEqual(item.opts["value"], 2)
+
+    def test_line_scalar_items_keep_implicit_positions(self):
+        items = [opts.LineItem(name="one", value=1), opts.LineItem(name="two", value=2)]
+        for chart in (Line(), Line().add_xaxis([2023, 2024])):
+            chart.add_yaxis("series", items)
+            self.assertEqual(chart.options["series"][0]["data"], items)
 
     def test_line_explicit_points_need_no_xaxis_data(self):
         points = [opts.LineItem(name="one", value=1), {"value": [3, 4]}]
