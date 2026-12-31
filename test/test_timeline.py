@@ -98,6 +98,24 @@ def merge_like_echarts(base: dict, frames: list):
 
 
 class TestTimeLine(unittest.TestCase):
+    def test_timeline_init_opts(self):
+        timeline = Timeline(
+            init_opts=opts.InitOpts(
+                bg_color="#eee",
+                animation_opts=opts.AnimationOpts(animation=False),
+                aria_opts=opts.AriaOpts(is_enable=True),
+            )
+        )
+        timeline.add(Bar().add_xaxis(["a"]).add_yaxis("s", [1]), "2025")
+        timeline.add(Bar(init_opts=opts.InitOpts(bg_color="#fff")), "2026")
+        options = json.loads(timeline.dump_options())
+        self.assertEqual("#eee", options["baseOption"]["backgroundColor"])
+        self.assertFalse(options["baseOption"]["animation"])
+        self.assertTrue(options["baseOption"]["aria"]["enabled"])
+        # The color of a chart takes precedence
+        colors = [frame.get("backgroundColor") for frame in options["options"]]
+        self.assertEqual([None, "#fff"], colors)
+
     def setUp(self):
         bar0 = (
             Bar()
