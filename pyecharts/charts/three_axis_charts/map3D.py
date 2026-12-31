@@ -204,7 +204,7 @@ class Map3D(Chart3D):
         pos_width: types.Union[types.Numeric, str] = "auto",
         pos_height: types.Union[types.Numeric, str] = "auto",
     ):
-        self.js_dependencies.add(maptype)
+        self._use_map(maptype)
         self.options.update(
             geo3D={
                 "map": maptype,

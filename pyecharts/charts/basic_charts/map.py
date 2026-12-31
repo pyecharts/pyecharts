@@ -55,7 +55,7 @@ class MapMixin:
         emphasis_label_opts: types.Label = None,
         emphasis_itemstyle_opts: types.ItemStyle = None,
     ):
-        self.js_dependencies.add(maptype)
+        self._use_map(maptype)
         self._geo_json_name = maptype
 
         if len(data_pair) > 0 and isinstance(data_pair[0], opts.MapItem):

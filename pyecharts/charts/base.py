@@ -6,7 +6,7 @@ import simplejson as json
 from jinja2 import Environment
 
 from ..commons import utils
-from ..datasets import EXTRA, FILENAMES
+from ..datasets import EXTRA, FILENAMES, NO_MAPS
 from ..globals import CurrentConfig, Locale, RenderType, ThemeType, DefaultLocale
 from ..options import InitOpts, RenderOpts
 from ..options.series_options import BasicOpts, AnimationOpts
@@ -23,12 +23,10 @@ def _is_same_json(first: str, second: str) -> bool:
     )
 
 
-def _is_map_file(name: str) -> bool:
+def _has_map_file(name: str) -> bool:
     # .get() instead of [name] or `in`, which also find similar names
-    file = FILENAMES.get(name)
-    if file is None:
-        return any(name in files for files in EXTRA.values())
-    return not file[0].startswith(("echarts", "themes/"))
+    is_registered = FILENAMES.get(name) not in (None, NO_MAPS.get(name))
+    return is_registered or any(name in files for files in EXTRA.values())
 
 
 class Base(ChartMixin):
@@ -87,6 +85,8 @@ class Base(ChartMixin):
         self._geo_json: Optional[dict] = None
         # The custom maps of the charts in a Grid or Timeline as JSON, by name
         self._inner_custom_maps: dict = {}
+        # The names of all maps that this chart and the charts in it use
+        self._map_names: set = set()
 
         self.render_options.update(embed_js=bool(_render_opts.get("embed_js")))
         self._render_cache: dict = dict()
@@ -140,6 +140,10 @@ class Base(ChartMixin):
             self, "nb_jupyter_notebook.html", "nb_jupyter_lab.html"
         )
 
+    def _use_map(self, name: str):
+        self.js_dependencies.add(name)
+        self._map_names.add(name)
+
     def _get_custom_maps(self) -> dict:
         """The custom maps of this chart as JSON, by name"""
         maps = dict(self._inner_custom_maps)
@@ -161,16 +165,17 @@ class Base(ChartMixin):
                 )
         for name in {**known, **maps}:
             # A chart that uses the name without a GeoJSON of its own
-            is_used_elsewhere = (
-                name in self.js_dependencies.items and name not in known
-            ) or (name in chart.js_dependencies.items and name not in maps)
-            if is_used_elsewhere and _is_map_file(name):
+            is_used_elsewhere = (name in self._map_names and name not in known) or (
+                name in chart._map_names and name not in maps
+            )
+            if is_used_elsewhere and _has_map_file(name):
                 raise ValueError(
                     f"The custom map {name!r} has the same name as a built-in or "
                     "registered map that is used here too. ECharts has one map per "
                     "name, please rename the custom map"
                 )
         known.update(maps)
+        self._map_names |= chart._map_names
 
     @property
     def _custom_map_contents(self) -> list:

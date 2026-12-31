@@ -311,7 +311,7 @@ class Geo(GeoChartBase):
         tooltip_opts: types.Tooltip = None,
         select_opts: types.Select = None,
     ):
-        self.js_dependencies.add(maptype)
+        self._use_map(maptype)
         self._geo_json_name = maptype
         if center:
             assert len(center) == 2
