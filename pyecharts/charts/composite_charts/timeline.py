@@ -130,6 +130,7 @@ class Timeline(Base):
         return self
 
     def add(self, chart: Base, time_point: str):
+        self._add_custom_maps(chart)
         for dep in chart.js_dependencies.items:
             self.js_dependencies.add(dep)
         self._time_points.append(time_point)

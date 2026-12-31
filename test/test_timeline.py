@@ -1,6 +1,9 @@
 import json
+import math
 import random
+import re
 import unittest
+from unittest.mock import patch
 
 from pyecharts import options as opts
 from pyecharts.charts import (
@@ -9,6 +12,9 @@ from pyecharts.charts import (
     Calendar,
     Geo,
     Grid,
+    Map,
+    Map3D,
+    MapGlobe,
     Parallel,
     Pie,
     Polar,
@@ -18,7 +24,9 @@ from pyecharts.charts import (
     WordCloud,
 )
 from pyecharts.commons.utils import JsCode
+from pyecharts.datasets import EXTRA, FILENAMES
 from pyecharts.faker import Faker
+from pyecharts.globals import CurrentConfig, NotebookType
 
 
 def get_bar_3d_chart(i: int):
@@ -683,3 +691,204 @@ class TestTimeLine(unittest.TestCase):
             assert "xAxis3D" in t
             assert "yAxis3D" in t
             assert "zAxis3D" in t
+
+
+def _custom_map(size: int = 1) -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "a"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [size, 0], [size, size], [0, 0]]],
+                },
+            }
+        ],
+    }
+
+
+def _registered_maps(content: str) -> list:
+    """The arguments of registerMap(), which has to come before init()"""
+    before_init = content.split("echarts.init(")[0]
+    assert content.count("registerMap(") == before_init.count("registerMap(")
+    return [
+        json.loads(f"[{arguments}]")
+        for arguments in re.findall(r"registerMap\((.+)\);", before_init)
+    ]
+
+
+class TestTimelineCustomMaps(unittest.TestCase):
+    @staticmethod
+    def _map(name: str, geo_json: dict) -> Map:
+        return Map().add_geo_json(geo_json).add("", [("a", 1)], name)
+
+    def test_timeline_registers_custom_maps(self):
+        first, second = _custom_map(1), _custom_map(2)
+        timeline = (
+            Timeline()
+            .add(self._map("first", first), "1")
+            .add(self._map("second", second), "2")
+            .add(self._map("first", _custom_map(1)), "3")
+            .add(Map().add("", [("a", 1)], "china"), "4")
+        )
+        expected = [["first", first], ["second", second]]
+
+        for _ in range(2):
+            self.assertEqual(_registered_maps(timeline.render_embed()), expected)
+
+        for notebook_type in (NotebookType.JUPYTER_NOTEBOOK, NotebookType.JUPYTER_LAB):
+            with self.subTest(notebook_type=notebook_type), patch.object(
+                CurrentConfig, "NOTEBOOK_TYPE", notebook_type
+            ):
+                content = timeline.render_notebook().data
+                self.assertEqual(_registered_maps(content), expected)
+
+    def test_timeline_registers_custom_maps_of_grid(self):
+        geo_json = _custom_map()
+        geo = Geo().add_geo_json(geo_json).add_schema(maptype="custom")
+        grid = Grid().add(geo, grid_opts=opts.GridOpts())
+
+        timeline = Timeline().add(grid, "1").add(grid, "2")
+
+        self.assertEqual(
+            _registered_maps(timeline.render_embed()), [["custom", geo_json]]
+        )
+
+    def test_timeline_registers_equal_custom_maps_once(self):
+        geo_json = _custom_map()
+        reordered = dict(reversed(list(geo_json.items())))
+        floats = _custom_map(1.0)
+        with_nan, with_nan_reordered = (
+            {**item, "bbox": [math.nan]} for item in (geo_json, reordered)
+        )
+        for equal in ((geo_json, reordered, floats), (with_nan, with_nan_reordered)):
+            with self.subTest(equal=equal):
+                timeline = Timeline()
+                for index, item in enumerate(equal):
+                    timeline.add(self._map("custom", item), str(index))
+
+                self.assertEqual(len(_registered_maps(timeline.render_embed())), 1)
+
+    def test_timeline_keeps_custom_maps_as_they_were_added(self):
+        geo_json = _custom_map()
+        timeline = Timeline().add(self._map("custom", geo_json), "1")
+
+        geo_json["features"].clear()
+
+        self.assertEqual(
+            _registered_maps(timeline.render_embed()), [["custom", _custom_map()]]
+        )
+        with self.assertRaisesRegex(ValueError, "custom"):
+            timeline.add(self._map("custom", geo_json), "2")
+
+    def test_timeline_refuses_custom_map_with_the_name_of_another_map(self):
+        def built_in(name: str) -> Map:
+            return Map().add("", [("a", 1)], name)
+
+        def grid(name: str) -> Grid:
+            geo = Geo().add_schema(maptype=name)
+            return Grid().add(geo, grid_opts=opts.GridOpts())
+
+        def three_d(name: str) -> Map3D:
+            return Map3D().add_schema(maptype=name)
+
+        def three_d_series(name: str) -> Map3D:
+            chart = Map3D().add_schema(maptype="world")
+            return chart.add("", [("a", [1, 2, 3])], maptype=name)
+
+        def globe(name: str) -> MapGlobe:
+            return MapGlobe().add_schema(maptype=name).add("", [("a", 1)], name)
+
+        def two_series(name: str) -> Map:
+            return built_in(name).add("", [("a", 1)], "world")
+
+        def switched(name: str) -> Geo:
+            return Geo().add_schema(maptype="world").add_schema(maptype=name)
+
+        def custom(name: str) -> Map:
+            return self._map(name, _custom_map())
+
+        # The names of registered files are up to the user
+        files = ["my-map", "echarts-my-map", "themes/my-map"]
+        for name, first, second in (
+            ("china", built_in, custom),
+            ("china", custom, built_in),
+            ("china", grid, custom),
+            ("china", three_d, custom),
+            ("china", three_d_series, custom),
+            ("china", globe, custom),
+            ("china", two_series, custom),
+            ("china", switched, custom),
+            ("china", custom, switched),
+            *((file, built_in, custom) for file in files),
+            *((file, custom, grid) for file in files),
+            ("roma", built_in, custom),
+            ("from register_url", built_in, custom),
+        ):
+            with self.subTest(name=name, first=first, second=second), patch.dict(
+                FILENAMES, {file: [file, "js"] for file in (*files, "roma")}
+            ), patch.dict(
+                EXTRA, {"https://a.b/": {"from register_url": ["my-map", "js"]}}
+            ):
+                timeline = Timeline().add(first(name), "1")
+
+                with self.assertRaisesRegex(ValueError, name):
+                    timeline.add(second(name), "2")
+
+                self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_accepts_custom_map_with_the_name_of_a_replaced_map(self):
+        for chart in (Geo(), Map3D()):
+            for name in ("china", "world"):
+                chart.add_schema(maptype=name)
+            geo = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")
+            for charts in ((chart, geo), (geo, chart)):
+                with self.subTest(charts=[type(item) for item in charts]):
+                    timeline = Timeline()
+                    for index, item in enumerate(charts):
+                        timeline.add(item, str(index))
+
+                    self.assertEqual(
+                        _registered_maps(timeline.render_embed()),
+                        [["china", _custom_map()]],
+                    )
+
+    def test_timeline_checks_the_map_that_a_chart_had_when_it_was_added(self):
+        geo = Geo().add_schema(maptype="china")
+        timeline = Timeline().add(geo, "1")
+        geo.add_schema(maptype="world")
+
+        with self.assertRaisesRegex(ValueError, "china"):
+            timeline.add(self._map("china", _custom_map()), "2")
+
+    def test_timeline_accepts_custom_map_next_to_a_built_in_map(self):
+        built_in = Map(opts.InitOpts(theme="roma")).add("", [("a", 1)], "china")
+        built_in.render_embed()
+        built_in.js_dependencies.add("my-plugin")
+        # "china2" is similar to "china", "roma" is also a theme, and "my-plugin"
+        # a file that isn't a map
+        for name in ("china2", "roma", "my-plugin"):
+            with self.subTest(name=name), patch.dict(
+                FILENAMES, {"my-plugin": ["my-plugin", "js"]}
+            ):
+                timeline = (
+                    Timeline()
+                    .add(built_in, "1")
+                    .add(self._map(name, _custom_map()), "2")
+                )
+                if name != "my-plugin":
+                    timeline.add(Map().add("", [("a", 1)], name), "3")
+
+                self.assertEqual(
+                    _registered_maps(timeline.render_embed()), [[name, _custom_map()]]
+                )
+
+    def test_timeline_refuses_two_custom_maps_with_the_same_name(self):
+        timeline = Timeline().add(self._map("custom", _custom_map(1)), "1")
+
+        with self.assertRaisesRegex(ValueError, "custom"):
+            timeline.add(self._map("custom", _custom_map(2)), "2")
+
+        self.assertEqual(len(timeline.options["options"]), 1)
