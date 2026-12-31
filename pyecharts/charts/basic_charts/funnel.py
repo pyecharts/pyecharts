@@ -1,6 +1,6 @@
 from ... import options as opts
 from ... import types
-from ...charts.chart import Chart
+from ...charts.chart import Chart, _name_value_items
 from ...globals import ChartType
 
 
@@ -18,7 +18,7 @@ class Funnel(Chart):
     def add(
         self,
         series_name: str,
-        data_pair: types.Sequence,
+        data_pair: types.Sequence[types.Union[types.Sequence, opts.FunnelItem, dict]],
         *,
         color: types.Optional[str] = None,
         color_by: types.Optional[str] = None,
@@ -58,14 +58,10 @@ class Funnel(Chart):
         markarea_opts: types.MarkArea = None,
     ):
         self._append_color(color)
-        if all([isinstance(d, opts.FunnelItem) for d in data_pair]):
-            data = data_pair
-            names = (item.opts.get("name") for item in data)
-        else:
-            data = [{"name": n, "value": v} for n, v in data_pair]
-            names = (item["name"] for item in data)
-
-        self._extend_unique_legend(names)
+        # An empty sequence is kept as well, items can be added to it later
+        data = _name_value_items(data_pair) or data_pair
+        names = [item.get("name") for item in data]
+        self._extend_unique_legend(name for name in names if name is not None)
 
         self.options.get("series").append(
             {

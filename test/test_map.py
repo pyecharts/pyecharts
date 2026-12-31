@@ -13,6 +13,26 @@ from pyecharts.globals import CurrentConfig, NotebookType
 
 
 class TestMapChart(unittest.TestCase):
+    def test_map_shows_items_added_before_rendering(self):
+        items = [opts.MapItem("A", 1)]
+        chart = Map().add("a", items)
+        items.append(opts.MapItem("B", 2))
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(["A", "B"], [item["name"] for item in data])
+
+    def test_map_does_not_change_the_given_pairs(self):
+        pairs = [("A", 1), opts.MapItem("B", 2)]
+        before = list(pairs)
+        Map().add("a", pairs)
+        self.assertEqual(before, pairs)
+
+    def test_map_dict_items(self):
+        item = {"name": "A", "value": 1, "itemStyle": {"color": "red"}}
+        chart = Map().add("a", [item, ("B", 2), opts.MapItem("C", 3)])
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual([item, {"name": "B", "value": 2}], data[:2])
+        self.assertEqual("C", data[2]["name"])
+
     def test_empty_map_series(self):
         chart = Map().add("商家A", [], "china")
         self.assertEqual(json.loads(chart.dump_options())["series"][0]["data"], [])
