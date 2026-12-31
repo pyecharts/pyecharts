@@ -1,9 +1,30 @@
+import numbers
 from decimal import Decimal
+from math import isfinite
 
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
 from ...globals import ChartType
+
+
+def _is_missing(value):
+    # Fast paths for the common native types; the ABC checks below are slow.
+    value_type = type(value)
+    if value_type is float:
+        return not isfinite(value)
+    if value_type is int or value_type is bool:
+        return False
+    if value is None:
+        return True
+    if isinstance(value, Decimal):
+        return not value.is_finite()
+    if isinstance(value, numbers.Real) and not isinstance(value, numbers.Integral):
+        # Covers float and NumPy floating scalars (float16/32/64, longdouble)
+        # without importing NumPy or converting to float, which could overflow
+        # a finite longdouble or lose precision.
+        return value != value or value in (float("inf"), float("-inf"))
+    return False
 
 
 class Boxplot(RectChart):
@@ -98,10 +119,7 @@ class Boxplot(RectChart):
             try:
                 d, res = list(item), []
                 # Decimal NaNs can raise during sorting, before interpolation.
-                if not d or any(
-                    x is None or (isinstance(x, Decimal) and not x.is_finite())
-                    for x in d
-                ):
+                if not d or any(_is_missing(x) for x in d):
                     data.append([])
                     continue
                 d.sort()
