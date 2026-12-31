@@ -1,3 +1,5 @@
+import json
+import re
 import unittest
 from unittest.mock import patch
 
@@ -928,3 +930,94 @@ class TestGridComponent(unittest.TestCase):
         for chart in (first, second):
             chart.options["dataset"] = chart.options["dataset"][0]
         self.assertEqual(self._series_sources(self._grid(first, second)), [a, b])
+
+
+def _custom_map(size: int = 1) -> dict:
+    return {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "properties": {"name": "a"},
+                "geometry": {
+                    "type": "Polygon",
+                    "coordinates": [[[0, 0], [size, 0], [size, size], [0, 0]]],
+                },
+            }
+        ],
+    }
+
+
+def _registered_maps(content: str) -> list:
+    """The arguments of registerMap(), which has to come before init()"""
+    before_init = content.split("echarts.init(")[0]
+    assert content.count("registerMap(") == before_init.count("registerMap(")
+    return [
+        json.loads(f"[{arguments}]")
+        for arguments in re.findall(r"registerMap\((.+)\);", before_init)
+    ]
+
+
+class TestGridCustomMaps(unittest.TestCase):
+    def test_grid_registers_custom_maps(self):
+        first, second = _custom_map(1), _custom_map(2)
+        geos = [
+            Geo().add_geo_json(geo_json).add_schema(maptype=name)
+            for name, geo_json in (("first", first), ("second", second))
+        ]
+        grid = Grid()
+        for geo in (*geos, geos[0]):
+            grid.add(geo, grid_opts=opts.GridOpts())
+
+        self.assertEqual(
+            _registered_maps(grid.render_embed()),
+            [["first", first], ["second", second]],
+        )
+
+    def test_grid_registers_equal_custom_maps_once(self):
+        geo_json = _custom_map()
+        grid = Grid()
+        for item in (
+            geo_json,
+            dict(reversed(list(geo_json.items()))),
+            _custom_map(1.0),
+        ):
+            geo = Geo().add_geo_json(item).add_schema(maptype="custom")
+            grid.add(geo, grid_opts=opts.GridOpts())
+
+        self.assertEqual(_registered_maps(grid.render_embed()), [["custom", geo_json]])
+
+    def test_grid_accepts_custom_map_with_the_name_of_a_replaced_map(self):
+        replaced = Geo().add_schema(maptype="china").add_schema(maptype="world")
+        custom = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")
+        for charts in ((replaced, custom), (custom, replaced)):
+            grid = Grid()
+            for chart in charts:
+                grid.add(chart, grid_opts=opts.GridOpts())
+
+            self.assertEqual(
+                _registered_maps(grid.render_embed()), [["china", _custom_map()]]
+            )
+
+    def test_grid_refuses_custom_map_with_the_name_of_a_built_in_map(self):
+        built_in = Geo().add_schema(maptype="china")
+        custom = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")
+        for first, second in ((built_in, custom), (custom, built_in)):
+            grid = Grid().add(first, grid_opts=opts.GridOpts())
+
+            with self.assertRaisesRegex(ValueError, "china"):
+                grid.add(second, grid_opts=opts.GridOpts())
+
+            self.assertEqual(len(grid.options["geo"]), 1)
+
+    def test_grid_refuses_two_custom_maps_with_the_same_name(self):
+        grid = Grid()
+        for size in (1, 2):
+            geo = Geo().add_geo_json(_custom_map(size)).add_schema(maptype="custom")
+            if size == 1:
+                grid.add(geo, grid_opts=opts.GridOpts())
+                continue
+            with self.assertRaisesRegex(ValueError, "custom"):
+                grid.add(geo, grid_opts=opts.GridOpts())
+
+        self.assertEqual(len(grid.options["geo"]), 1)

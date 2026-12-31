@@ -170,6 +170,20 @@ class TestHeatmapChart(unittest.TestCase):
         self.assertEqual(chart.options["yAxis"][1]["data"], ["dog"])
         self.assertEqual(chart.options["series"][1]["yAxisIndex"], 1)
 
+    def test_heatmap_global_opts_keep_the_visual_map(self):
+        def visual_map(chart):
+            return json.loads(chart.dump_options_with_quotes()).get("visualMap")
+
+        chart = HeatMap()
+        default = visual_map(chart)
+        self.assertEqual(default["type"], "continuous")
+        chart.set_global_opts(title_opts=opts.TitleOpts(title="Title"))
+        self.assertEqual(visual_map(chart), default)
+
+        chart.set_global_opts(visualmap_opts=opts.VisualMapOpts(max_=50))
+        chart.set_global_opts(legend_opts=opts.LegendOpts(is_show=False))
+        self.assertEqual(visual_map(chart)["max"], 50)
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_heatmap_base(self, fake_writer):
         value = [[i, j, random.randint(0, 50)] for i in range(24) for j in range(7)]

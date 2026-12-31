@@ -87,6 +87,8 @@ with open(os.path.join(__HERE, "map_filename.json"), "r", encoding="utf8") as f:
     FILENAMES: FuzzyDict = FuzzyDict()
     for k, v in json.load(f).items():
         FILENAMES[k] = v
+    # The themes and plugins. A custom map can have the name of one of them.
+    NO_MAPS = {k: v for k, v in FILENAMES.items() if not v[0].startswith("maps/")}
 
 with open(os.path.join(__HERE, "city_coordinates.json"), "r", encoding="utf8") as f:
     COORDINATES: FuzzyDict = FuzzyDict()
