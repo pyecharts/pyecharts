@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -7,6 +8,27 @@ from pyecharts.faker import Faker
 
 
 class TestPieChart(unittest.TestCase):
+    def test_pie_shows_items_added_before_rendering(self):
+        items = [opts.PieItem("A", 1)]
+        chart = Pie().add("a", items)
+        items.append(opts.PieItem("B", 2))
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(["A", "B"], [item["name"] for item in data])
+
+    def test_pie_does_not_change_the_given_pairs(self):
+        pairs = [("A", 1), opts.PieItem("B", 2)]
+        before = list(pairs)
+        Pie().add("a", pairs)
+        self.assertEqual(before, pairs)
+
+    def test_pie_dict_items(self):
+        item = {"name": "A", "value": 1, "itemStyle": {"color": "red"}}
+        chart = Pie().add("a", [item, ("B", 2), opts.PieItem("C", 3)])
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual([item, {"name": "B", "value": 2}], data[:2])
+        self.assertEqual(["A", "B", "C"], chart.options["legend"][0]["data"])
+        self.assertEqual("C", data[2]["name"])
+
     def test_duplicate_legend_names_keep_first_position(self):
         entries = ["A", "A", "a", "B"]
         chart = Pie().set_global_opts(legend_opts={"data": entries})
