@@ -987,6 +987,18 @@ class TestGridCustomMaps(unittest.TestCase):
 
         self.assertEqual(_registered_maps(grid.render_embed()), [["custom", geo_json]])
 
+    def test_grid_accepts_custom_map_with_the_name_of_a_replaced_map(self):
+        replaced = Geo().add_schema(maptype="china").add_schema(maptype="world")
+        custom = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")
+        for charts in ((replaced, custom), (custom, replaced)):
+            grid = Grid()
+            for chart in charts:
+                grid.add(chart, grid_opts=opts.GridOpts())
+
+            self.assertEqual(
+                _registered_maps(grid.render_embed()), [["china", _custom_map()]]
+            )
+
     def test_grid_refuses_custom_map_with_the_name_of_a_built_in_map(self):
         built_in = Geo().add_schema(maptype="china")
         custom = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")

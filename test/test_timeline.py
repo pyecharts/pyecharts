@@ -733,7 +733,13 @@ class TestTimelineCustomMaps(unittest.TestCase):
             return Map3D().add_schema(maptype=name)
 
         def globe(name: str) -> MapGlobe:
-            return MapGlobe().add_schema(maptype=name)
+            return MapGlobe().add_schema(maptype=name).add("", [("a", 1)], name)
+
+        def two_series(name: str) -> Map:
+            return built_in(name).add("", [("a", 1)], "world")
+
+        def switched(name: str) -> Geo:
+            return Geo().add_schema(maptype="world").add_schema(maptype=name)
 
         def custom(name: str) -> Map:
             return self._map(name, _custom_map())
@@ -746,6 +752,9 @@ class TestTimelineCustomMaps(unittest.TestCase):
             ("china", grid, custom),
             ("china", three_d, custom),
             ("china", globe, custom),
+            ("china", two_series, custom),
+            ("china", switched, custom),
+            ("china", custom, switched),
             *((file, built_in, custom) for file in files),
             *((file, custom, grid) for file in files),
             ("roma", built_in, custom),
@@ -762,6 +771,30 @@ class TestTimelineCustomMaps(unittest.TestCase):
                     timeline.add(second(name), "2")
 
                 self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_accepts_custom_map_with_the_name_of_a_replaced_map(self):
+        for chart in (Geo(), Map3D()):
+            for name in ("china", "world"):
+                chart.add_schema(maptype=name)
+            geo = Geo().add_geo_json(_custom_map()).add_schema(maptype="china")
+            for charts in ((chart, geo), (geo, chart)):
+                with self.subTest(charts=[type(item) for item in charts]):
+                    timeline = Timeline()
+                    for index, item in enumerate(charts):
+                        timeline.add(item, str(index))
+
+                    self.assertEqual(
+                        _registered_maps(timeline.render_embed()),
+                        [["china", _custom_map()]],
+                    )
+
+    def test_timeline_checks_the_map_that_a_chart_had_when_it_was_added(self):
+        geo = Geo().add_schema(maptype="china")
+        timeline = Timeline().add(geo, "1")
+        geo.add_schema(maptype="world")
+
+        with self.assertRaisesRegex(ValueError, "china"):
+            timeline.add(self._map("china", _custom_map()), "2")
 
     def test_timeline_accepts_custom_map_next_to_a_built_in_map(self):
         built_in = Map(opts.InitOpts(theme="roma")).add("", [("a", 1)], "china")
