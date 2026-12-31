@@ -529,12 +529,43 @@ class TestGridComponent(unittest.TestCase):
                     self.assertEqual(before, [c.dump_options() for c in charts])
 
     def test_grid_keeps_global_component_index(self):
-        charts = self._component_charts("radar")
-        charts[1].options["series"][0]["radarIndex"] = 1
-        grid = Grid()
-        for chart in charts:
-            grid.add(chart, grid_opts=opts.GridOpts())
-        self.assertEqual(1, grid.options["series"][1]["radarIndex"])
+        for key in ("radar", "polar", "calendar", "singleAxis", "parallel"):
+            for index in (0, 1):
+                for control in (False, True):
+                    with self.subTest(key=key, index=index, control=control):
+                        charts = self._component_charts(key)
+                        charts[1].options["series"][0][f"{key}Index"] = index
+                        grid = Grid()
+                        for chart in charts:
+                            grid.add(
+                                chart, opts.GridOpts(), is_control_axis_index=control
+                            )
+                        self.assertEqual(
+                            index, grid.options["series"][1][f"{key}Index"]
+                        )
+                        self.assertEqual(2, len(grid.options[key]))
+
+    def test_grid_axes_stay_with_their_chart_when_series_share_a_component(self):
+        for key, axis in (("polar", "angleAxis"), ("parallel", "parallelAxis")):
+            with self.subTest(key=key):
+                charts = self._component_charts(key)
+                charts[1].options["series"][0][f"{key}Index"] = 0
+                grid = Grid()
+                for chart in charts:
+                    grid.add(chart, opts.GridOpts())
+                options = json.loads(grid.dump_options())
+                self.assertEqual(
+                    [0, 1], [item.get(f"{key}Index", 0) for item in options[axis]]
+                )
+                self.assertEqual(0, options["series"][1][f"{key}Index"])
+
+    def test_grid_series_of_one_chart_with_and_without_index(self):
+        first, second = self._component_charts("radar")
+        second.add("own", [[1]]).add("shared", [[1]], radar_index=0)
+        grid = Grid().add(first, opts.GridOpts()).add(second, opts.GridOpts())
+        self.assertEqual(
+            [None, 1, 1, 0], [item["radarIndex"] for item in grid.options["series"]]
+        )
 
     def test_grid_keeps_component_id(self):
         first = Parallel().add_schema([opts.ParallelAxisOpts(dim=0)])

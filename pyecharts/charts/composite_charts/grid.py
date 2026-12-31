@@ -33,6 +33,12 @@ def _component_list(options: dict, key: str) -> list:
 
 
 def _merge_components(options: dict, chart_options: dict, series: list):
+    """
+    Add the components of a later chart to those of the Grid.
+
+    A series without an index or ID gets the first component of its own chart. A given
+    index, including 0, counts all components of the Grid, so series can share one.
+    """
     for key, axis_keys in _INDEXED_COMPONENTS.items():
         components = _component_list(chart_options, key)
         if not components:
@@ -40,12 +46,14 @@ def _merge_components(options: dict, chart_options: dict, series: list):
         current = _component_list(options, key)
         axes = {k: _component_list(chart_options, k) for k in axis_keys}
         if current:
-            for item in chain(series, *axes.values()):
-                if item.get(f"{key}Id") is not None:
-                    continue
+            for item in series:
+                if item.get(f"{key}Id") is None and item.get(f"{key}Index") is None:
+                    item[f"{key}Index"] = len(current)
+            for item in chain(*axes.values()):
+                # The axes belong to the components of their chart. Their index is 0
+                # by default, so it can't tell that another component is meant.
                 index = item.get(f"{key}Index") or 0
-                # Any other index already refers to a component of the Grid
-                if index in range(len(components)):
+                if item.get(f"{key}Id") is None and index in range(len(components)):
                     item[f"{key}Index"] = index + len(current)
         options[key] = current + components
         for axis_key, items in axes.items():
@@ -57,6 +65,10 @@ class Grid(Base):
     `Gird` Drawing grid in rectangular coordinate. In a single grid,
     at most two X and Y axes each is allowed. Line chart, bar chart,
     and scatter chart (bubble chart) can be drawn in grid.
+
+    Radar, polar, calendar, single axis and parallel components of all charts are kept.
+    A series uses the one of its own chart, unless it has an index such as
+    `radar_index`. That index counts the components of all charts in the grid.
     """
 
     def __init__(
