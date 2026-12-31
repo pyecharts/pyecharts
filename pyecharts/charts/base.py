@@ -87,9 +87,10 @@ class Base(ChartMixin):
         )
 
     def dump_options(self) -> str:
-        return utils.replace_placeholder(
-            json.dumps(self.get_options(), indent=4, default=default, ignore_nan=True)
+        contents = json.dumps(
+            self.get_options(), indent=4, default=default, ignore_nan=True
         )
+        return utils.replace_placeholder(utils.unescape_js_code(contents))
 
     def dump_options_with_quotes(self) -> str:
         return utils.replace_placeholder_with_quotes(

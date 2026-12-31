@@ -1,4 +1,5 @@
 from copy import deepcopy
+from functools import wraps
 from numbers import Real
 
 from ... import options as opts
@@ -27,6 +28,16 @@ class HeatMap(RectChart):
         self._original_yaxis_data = {}
         self._automatic_yaxis_data = {}
         self.set_global_opts(visualmap_opts=opts.VisualMapOpts(orient="horizontal"))
+
+    @wraps(RectChart.set_global_opts)
+    def set_global_opts(self, *args, **kwargs):
+        # ECharts throws an error for a heatmap without a visualMap, so keep the
+        # one the chart has when no other is given.
+        visualmap_opts = self.options.get("visualMap")
+        super().set_global_opts(*args, **kwargs)
+        if self.options.get("visualMap") is None:
+            self.options.update(visualMap=visualmap_opts)
+        return self
 
     @staticmethod
     def _local_yaxis_index(axes, index, axis_id, offset=0):
