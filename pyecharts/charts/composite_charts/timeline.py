@@ -8,6 +8,7 @@ from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
 from ...globals import ChartType, ThemeType
+from ...options.global_options import DEFAULT_ANIMATION_OPTS
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -33,6 +34,12 @@ class Timeline(Base):
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
     leaves out, such as `sourceHeader`, from one with the same ID in another chart.
+
+    The `bg_color` of a chart is only used in its own frame, the others get that of the
+    timeline. If a theme has its own background, set the `bg_color` of the timeline as
+    well: ECharts can't return to the background of a theme after a frame with another.
+
+    The animation options of ECharts apply unless `init_opts` has `animation_opts`.
     """
 
     def __init__(
@@ -41,8 +48,17 @@ class Timeline(Base):
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
+        base_options = dict(self.options)
+        if isinstance(init_opts, opts.InitOpts):
+            init_opts = init_opts.opts
+        if init_opts.get("animationOpts", DEFAULT_ANIMATION_OPTS) is (
+            DEFAULT_ANIMATION_OPTS
+        ):
+            # ECharts keeps its own defaults, which are not those of AnimationOpts
+            for key in DEFAULT_ANIMATION_OPTS.opts:
+                base_options.pop(key, None)
         self.options = {
-            "baseOption": {**self.options, "series": [], "timeline": {}},
+            "baseOption": {**base_options, "series": [], "timeline": {}},
             "options": [],
         }
         self.add_schema()

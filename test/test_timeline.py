@@ -135,6 +135,38 @@ class TestTimeLine(unittest.TestCase):
         # The color of a chart takes precedence
         self.assertEqual(["#eee", "#fff"], shown_backgrounds(timeline, [0, 1]))
 
+    def test_timeline_animation_opts(self):
+        default = opts.AnimationOpts().opts
+        for init_opts in (
+            None,
+            opts.InitOpts(bg_color="#eee"),
+            {"bg_color": "#eee"},
+        ):
+            with self.subTest(init_opts=init_opts):
+                timeline = Timeline(init_opts=init_opts) if init_opts else Timeline()
+                base = json.loads(timeline.dump_options())["baseOption"]
+                self.assertEqual(set(), set(default) & set(base))
+
+        # Given options are used, also if they are the same as the defaults
+        given = {"animation": False, "animationDurationUpdate": 800}
+        for animation_opts, expected in (
+            (opts.AnimationOpts(), default),
+            (
+                opts.AnimationOpts(animation=False, animation_duration_update=800),
+                {**default, **given},
+            ),
+            (given, given),
+        ):
+            for init_opts in (
+                opts.InitOpts(animation_opts=animation_opts),
+                {"animationOpts": animation_opts},
+            ):
+                with self.subTest(expected=expected, init_opts=init_opts):
+                    base = Timeline(init_opts=init_opts).options["baseOption"]
+                    self.assertEqual(
+                        expected, {key: base[key] for key in default if key in base}
+                    )
+
     def test_timeline_background_of_each_frame(self):
         cases = [
             # timeline, theme, charts, shown in the frames 0, 1, 2 and then 0 again
@@ -153,6 +185,8 @@ class TestTimeLine(unittest.TestCase):
                 [None, "#f00", None],
                 ["transparent", "#f00", "transparent", "transparent"],
             ),
+            # The background of the theme isn't known
+            (None, "dark", [None, "#f00", None], [None, "#f00", "#f00", "#f00"]),
             ("#eee", "white", [None, None, None], ["#eee"] * 4),
             (None, "white", [None, None, None], [None] * 4),
         ]

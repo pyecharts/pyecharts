@@ -127,6 +127,10 @@ class AriaOpts(BasicOpts):
         }
 
 
+# The default of InitOpts. A Timeline uses it to tell if options were given.
+DEFAULT_ANIMATION_OPTS = AnimationOpts()
+
+
 class InitOpts(BasicOpts):
     def __init__(
         self,
@@ -140,7 +144,7 @@ class InitOpts(BasicOpts):
         bg_color: Union[str, dict] = None,
         is_fill_bg_color: bool = False,
         js_host: str = "",
-        animation_opts: Union[AnimationOpts, dict] = AnimationOpts(),
+        animation_opts: Union[AnimationOpts, dict] = DEFAULT_ANIMATION_OPTS,
         aria_opts: Union[AriaOpts, dict] = AriaOpts(),
     ):
         self.opts: dict = {
