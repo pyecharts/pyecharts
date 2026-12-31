@@ -1,6 +1,6 @@
 from ... import options as opts
 from ... import types
-from ...charts.chart import Chart
+from ...charts.chart import Chart, _name_value_items
 from ...globals import ChartType
 
 
@@ -58,10 +58,7 @@ class MapMixin:
         self.js_dependencies.add(maptype)
         self._geo_json_name = maptype
 
-        if len(data_pair) > 0 and isinstance(data_pair[0], opts.MapItem):
-            data = data_pair
-        else:
-            data = [{"name": n, "value": v} for n, v in data_pair]
+        data = _name_value_items(data_pair)
 
         scale_limit: types.Optional[dict] = {
             "min": min_scale_limit,

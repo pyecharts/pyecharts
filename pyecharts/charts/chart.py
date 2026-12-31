@@ -5,6 +5,7 @@ from .. import options as opts
 from .. import types
 from ..charts.base import Base
 from ..globals import RenderType, ThemeType, ToolTipFormatterType
+from ..options.series_options import BasicOpts
 from ..types import Optional, Sequence
 
 
@@ -93,6 +94,26 @@ def _merge_datasets(options: dict, chart_options: dict, series: list):
             if item.get("data") is None:
                 move(item, "datasetIndex", "datasetId")
     options["dataset"] = current + merged
+
+
+def _name_value_items(data_pair: Sequence) -> Sequence:
+    """
+    Turn (name, value) pairs into items. Items and dicts stay as they are.
+
+    A sequence without any pairs is returned itself and not copied, so that items
+    added to it before rendering are shown.
+    """
+    if isinstance(data_pair, Sequence) and len(data_pair) > 0:
+        if all(isinstance(item, (BasicOpts, dict)) for item in data_pair):
+            return data_pair
+
+    items = []
+    for item in data_pair:
+        if not isinstance(item, (BasicOpts, dict)):
+            name, value = item
+            item = {"name": name, "value": value}
+        items.append(item)
+    return items
 
 
 class Chart(Base):
