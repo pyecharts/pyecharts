@@ -6,8 +6,23 @@ from ...globals import ChartType
 from .scatter import _IndexedScatterData
 
 
+def _is_complete_line_item(point) -> bool:
+    return isinstance(point, opts.LineItem) or (
+        isinstance(point, dict) and isinstance(point.get("value"), (list, tuple))
+    )
+
+
 def _pair_line_data(x_axis: types.Sequence, y_axis: types.Sequence) -> types.Sequence:
-    return [list(z) for z in zip(x_axis, y_axis)]
+    data = []
+    for x, y in zip(x_axis, y_axis):
+        if _is_complete_line_item(y):
+            data.append(y)
+        elif isinstance(y, dict):
+            # ECharts reads coordinates from value, alongside the item's metadata.
+            data.append({**y, "value": [x, y.get("value")]})
+        else:
+            data.append([x, y])
+    return data
 
 
 class Line(RectChart):
@@ -75,7 +90,7 @@ class Line(RectChart):
         elif not y_axis:
             # 空列表：当 chart 自身设置了 dataset 时走 dataset 路径，否则保持空列表
             data = None if self.options.get("dataset") is not None else []
-        elif all([isinstance(d, opts.LineItem) for d in y_axis]):
+        elif all(_is_complete_line_item(d) for d in y_axis):
             data = y_axis
         elif xaxis_index is None and xaxis_id is not None:
             # 通过 ID 指定 X 轴：Grid 重新分配轴索引时会按最终的轴重新配对

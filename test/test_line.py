@@ -61,6 +61,44 @@ class TestLineChart(unittest.TestCase):
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
 
+    def test_line_dict_values_on_numeric_axis(self):
+        points = [{"value": 2, "status": "ready"}, {"value": 0, "status": "sold"}]
+        chart = (
+            Line()
+            .add_xaxis([1, 2.2])
+            .add_yaxis("stock", points)
+            .set_global_opts(xaxis_opts=opts.AxisOpts(type_="value"))
+        )
+        self.assertEqual(
+            chart.get_options()["series"][0]["data"],
+            [
+                {"value": [1, 2], "status": "ready"},
+                {"value": [2.2, 0], "status": "sold"},
+            ],
+        )
+        self.assertEqual([point["value"] for point in points], [2, 0])
+
+    def test_line_explicit_points_need_no_xaxis_data(self):
+        points = [opts.LineItem(name="one", value=1), {"value": [3, 4]}]
+        chart = Line().add_yaxis("series", points)
+        self.assertEqual(chart.options["series"][0]["data"], points)
+
+    def test_line_dict_on_secondary_axis(self):
+        points = [1, {"value": 2, "status": "new"}, {"value": ["C", 3]}]
+        chart = (
+            Line()
+            .add_xaxis(["first"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "top"},
+                xaxis_data=["A", "B", "C"],
+            )
+            .add_yaxis("series", points, xaxis_id="top")
+        )
+        self.assertEqual(
+            chart.get_options()["series"][0]["data"],
+            [["A", 1], {"value": ["B", 2], "status": "new"}, {"value": ["C", 3]}],
+        )
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_set_global_opts(self, fake_writer):
         test_type, test_range = "test_type", [-10001, 10001]
