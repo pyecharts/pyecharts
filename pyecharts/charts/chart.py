@@ -1,6 +1,6 @@
 from collections.abc import Iterable
 from itertools import chain
-from numbers import Real
+from numbers import Number, Real
 
 from .. import options as opts
 from .. import types
@@ -116,6 +116,10 @@ class Chart(Base):
             tooltip=opts.TooltipOpts().opts,
         )
         self._chart_type: Optional[str] = None
+        # set by RectChart.reversal_axis()
+        self._is_reversed: bool = False
+        # (reversed rows, original rows) of each series with reversed points
+        self._reversed_points: list = []
 
     def set_dark_mode(
         self,
@@ -263,6 +267,9 @@ class Chart(Base):
             if isinstance(yaxis_opts, opts.AxisOpts):
                 yaxis_opts = yaxis_opts.opts
             self.options["yAxis"][0].update(yaxis_opts)
+            # the type of the Y axis decides whether the points are reversed
+            if self._is_reversed or self._reversed_points:
+                self._reverse_points()
 
         return self
 
@@ -339,38 +346,60 @@ class RectChart(Chart):
     def reversal_axis(self):
         self.options["yAxis"][0]["data"] = self._xaxis_data
         self.options["xAxis"][0]["data"] = None
+        self._is_reversed = True
         self._reverse_points()
         return self
 
-    def _reverse_points(self):
+    def _axis_index(self, series: dict, axis: str) -> Optional[int]:
+        index, axis_id = series.get(f"{axis}Index"), series.get(f"{axis}Id")
+        if index is None and axis_id is not None:
+            return find_axis_index(self.options[axis], axis_id)
+        return index or 0
+
+    def _has_reversed_points(self, series: dict) -> bool:
         # Line, Scatter and EffectScatter store [x, y] rows instead of plain values
+        if not self._is_reversed or not isinstance(self._xaxis_data, Iterable):
+            return False
+        if series.get("type") not in _POINT_CHART_TYPES:
+            return False
+        if not isinstance(series.get("data"), (list, tuple)):
+            return False
+        if series.get("coordinateSystem") not in (None, "cartesian2d"):
+            return False
+        # encode already says which value belongs to which axis
+        if series.get("encode") is not None or self._axis_index(series, "xAxis") != 0:
+            return False
+        # an explicit type can keep the labels off the Y axis
+        index, axes = self._axis_index(series, "yAxis"), self.options["yAxis"]
+        axis = axes[index] if index is not None and index < len(axes) else {}
+        if axis.get("type") is None:
+            return axis.get("data") is not None
+        return axis["type"] == "category"
+
+    def _reverse_points(self):
         from .basic_charts.scatter import _same_data
 
-        if not isinstance(self._xaxis_data, Iterable):
-            return
         for series in self.options["series"]:
             data = series.get("data")
-            if series.get("type") not in _POINT_CHART_TYPES or data is None:
+            original = next(
+                (old for new, old in self._reversed_points if new is data), None
+            )
+            if self._has_reversed_points(series) == (original is not None):
                 continue
-            if series.get("coordinateSystem") not in (None, "cartesian2d"):
-                continue
-            # encode already says which value belongs to which axis
-            if series.get("encode") is not None:
-                continue
-            index = series.get("xAxisIndex")
-            if index is None and series.get("xAxisId") is not None:
-                index = find_axis_index(self.options["xAxis"], series["xAxisId"])
-            elif index is None:
-                index = 0
-            if index != 0:
+            if original is not None:
+                series["data"] = original
                 continue
             # new list, the data can be shared with the chart passed to overlap()
             series["data"] = rows = list(data)
+            self._reversed_points.append((rows, data))
+            is_first_axis = self._axis_index(series, "yAxis") == 0
             for i, (row, label) in enumerate(zip(rows, self._xaxis_data)):
                 if not isinstance(row, list) or len(row) < 2:
                     continue
                 if _same_data(row[0], label, same_nan=True):
-                    rows[i] = [row[1], row[0], *row[2:]]
+                    # on an axis with labels, ECharts takes a number for an index
+                    is_index = is_first_axis and isinstance(label, Number)
+                    rows[i] = [row[1], i if is_index else row[0], *row[2:]]
 
     def overlap(self, chart: Base):
         from .basic_charts.scatter import _IndexedScatterData
@@ -393,6 +422,10 @@ class RectChart(Chart):
                 )
         _merge_datasets(self.options, chart.options, series)
         self.options.get("series").extend(series)
+        # the points of the added chart have to follow the axes of this one
+        self._reversed_points.extend(getattr(chart, "_reversed_points", []))
+        if self._is_reversed or self._reversed_points:
+            self._reverse_points()
         self.js_dependencies.add(*chart.js_dependencies.items)
         # to merge colors of chart
         chart_colors = chart.options.get("color")

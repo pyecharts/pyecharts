@@ -356,12 +356,52 @@ class TestChartClass(unittest.TestCase):
                 chart.reversal_axis()
                 self.assertEqual(chart.options["series"][0]["data"], expected)
 
-    def test_reversal_axis_numeric_labels_and_missing_values(self):
-        chart = Line().add_xaxis([2, 1, 3]).add_yaxis("s", [1, 2, None])
-        chart.reversal_axis().reversal_axis()
-        self.assertEqual(
-            chart.options["series"][0]["data"], [[1, 2], [2, 1], [None, 3]]
+    def test_reversal_axis_numeric_labels(self):
+        # ECharts takes a number on an axis with labels for the index of a label
+        expected = [[120, 0], [200, 1], [None, 2]]
+        for chart_class in (Line, Scatter, EffectScatter):
+            for x_data in ([2015, 2016, 2017], [1, 2, 3], [120, 200, 0.5]):
+                with self.subTest(chart=chart_class.__name__, x_data=x_data):
+                    chart = chart_class().add_xaxis(x_data)
+                    chart.add_yaxis("s", [120, 200, None])
+                    chart.reversal_axis().reversal_axis()
+                    self.assertEqual(chart.options["series"][0]["data"], expected)
+                    self.assertEqual(chart.options["yAxis"][0]["data"], x_data)
+
+    def test_reversal_axis_follows_explicit_axis_types(self):
+        original, swapped = [["A", 1], ["B", 2]], [[1, "A"], [2, "B"]]
+        cases = (
+            ("category", "value", original),
+            ("value", "value", original),
+            (None, "value", original),
+            ("value", "category", swapped),
+            ("category", None, swapped),
+            ("category", "category", swapped),
         )
+        for chart_class in (Line, Scatter, EffectScatter):
+            for x_type, y_type, expected in cases:
+                types = {
+                    "xaxis_opts": opts.AxisOpts(type_=x_type),
+                    "yaxis_opts": opts.AxisOpts(type_=y_type),
+                }
+                with self.subTest(chart=chart_class.__name__, x=x_type, y=y_type):
+                    chart = chart_class().add_xaxis(["A", "B"]).add_yaxis("s", [1, 2])
+                    chart.set_global_opts(**types).reversal_axis()
+                    self.assertEqual(chart.options["series"][0]["data"], expected)
+
+                    chart = chart_class().add_xaxis(["A", "B"]).add_yaxis("s", [1, 2])
+                    chart.reversal_axis().set_global_opts(**types)
+                    self.assertEqual(chart.options["series"][0]["data"], expected)
+                    chart.set_global_opts(yaxis_opts=opts.AxisOpts())
+                    self.assertEqual(chart.options["series"][0]["data"], swapped)
+
+    def test_reversal_axis_with_a_second_y_axis(self):
+        chart = Line().add_xaxis(["A", "B"]).extend_axis(yaxis=opts.AxisOpts())
+        chart.add_yaxis("first", [1, 2]).add_yaxis("second", [3, 4], yaxis_index=1)
+        chart.reversal_axis()
+        data = [series["data"] for series in chart.options["series"]]
+        # only the first Y axis gets the labels
+        self.assertEqual(data, [[[1, "A"], [2, "B"]], [["A", 3], ["B", 4]]])
 
     def test_reversal_axis_keeps_extra_dimensions(self):
         chart = Scatter().add_xaxis(["A", "B"]).add_yaxis("s", [[1, "x"], [2, "y"]])
@@ -429,6 +469,51 @@ class TestChartClass(unittest.TestCase):
         bar.overlap(line).reversal_axis()
         self.assertEqual(bar.options["series"][1]["data"], [[3, "A"], [4, "B"]])
         self.assertEqual(line.options["series"][0]["data"], [["A", 3], ["B", 4]])
+
+    def test_overlap_points_follow_the_axes_of_the_first_chart(self):
+        def bar():
+            return Bar().add_xaxis([1, 2]).add_yaxis("bar", [5, 6])
+
+        def line():
+            return Line().add_xaxis([1, 2]).add_yaxis("line", [1, 4])
+
+        original, swapped = [[1, 1], [2, 4]], [[1, 0], [4, 1]]
+        types = {
+            "xaxis_opts": opts.AxisOpts(type_="category"),
+            "yaxis_opts": opts.AxisOpts(type_="value"),
+        }
+        name = {"yaxis_opts": opts.AxisOpts(name="n")}
+        cases = (
+            (bar().overlap(line().reversal_axis()), original),
+            (bar().overlap(line().reversal_axis()).reversal_axis(), swapped),
+            (bar().reversal_axis().overlap(line()), swapped),
+            (bar().reversal_axis().overlap(line().reversal_axis()), swapped),
+            (
+                bar()
+                .reversal_axis()
+                .overlap(line().reversal_axis())
+                .set_global_opts(**name),
+                swapped,
+            ),
+            (
+                bar()
+                .set_global_opts(**types)
+                .reversal_axis()
+                .overlap(line().reversal_axis()),
+                original,
+            ),
+        )
+        for i, (chart, expected) in enumerate(cases):
+            with self.subTest(case=i):
+                self.assertEqual(chart.options["series"][1]["data"], expected)
+                chart.set_global_opts(**types)
+                self.assertEqual(chart.options["series"][1]["data"], original)
+                self.assertEqual(chart.options["series"][0]["data"], [5, 6])
+
+    def test_reversal_axis_keeps_js_code_data(self):
+        line = Line().add_xaxis(["A"]).add_yaxis("s", [1])
+        line.options["series"][0]["data"] = data = JsCode("points")
+        self.assertIs(line.reversal_axis().options["series"][0]["data"], data)
 
     def test_reversal_axis_in_grid(self):
         line = Line().add_xaxis(["A", "B"]).add_yaxis("s", [1, 2]).reversal_axis()
