@@ -1,5 +1,5 @@
+import numbers
 from decimal import Decimal
-from math import isfinite
 
 from ... import options as opts
 from ... import types
@@ -8,9 +8,16 @@ from ...globals import ChartType
 
 
 def _is_missing(value):
+    if value is None:
+        return True
     if isinstance(value, Decimal):
         return not value.is_finite()
-    return value is None or (isinstance(value, float) and not isfinite(value))
+    if isinstance(value, numbers.Real) and not isinstance(value, numbers.Integral):
+        # Covers float and NumPy floating scalars (float16/32/64, longdouble)
+        # without importing NumPy or converting to float, which could overflow
+        # a finite longdouble or lose precision.
+        return value != value or value in (float("inf"), float("-inf"))
+    return False
 
 
 class Boxplot(RectChart):
