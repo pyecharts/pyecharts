@@ -10,8 +10,9 @@ import urllib.request
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import WordCloud
+from pyecharts.charts import Page, Tab, WordCloud
 from pyecharts.exceptions import WordCloudMaskImageException
+from pyecharts.globals import CurrentConfig, NotebookType
 from pyecharts.options import TextStyleOpts
 
 words = [
@@ -32,16 +33,23 @@ MASK_IMAGE = (
 )
 
 
-def find_chrome():
+# The same with a black right half
+OPPOSITE_MASK_IMAGE = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAQCAIAAAD4YuoOAAAAHUlEQVR4"
+    "2mP4TyJgIBWMWjBqwagFoxaMWjAULAAAMin9H8K/oAIAAAAASUVORK5CYII="
+)
+
+
+def find_browser():
     names = ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser")
     paths = [shutil.which(name) for name in names]
     paths.append("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome")
-    for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
-        paths.append(
-            os.path.join(
-                os.environ.get(env, ""), "Google/Chrome/Application/chrome.exe"
-            )
-        )
+    for path in (
+        "Google/Chrome/Application/chrome.exe",
+        "Microsoft/Edge/Application/msedge.exe",
+    ):
+        for env in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA"):
+            paths.append(os.path.join(os.environ.get(env, ""), path))
     return next((path for path in paths if path and os.path.isfile(path)), None)
 
 
@@ -137,14 +145,103 @@ class TestWordcloudChart(unittest.TestCase):
         self.assertEqual(c.renderer, "canvas")
 
     def test_wordcloud_mask_image_base64(self):
-        data_uri = "data:image/png;base64,iVBORw0KGgo="
-        c = WordCloud().add("", words, mask_image=data_uri)
-        self.assertIn(f".src = '{data_uri}';", c.js_functions.items[0])
+        for data_uri in (
+            MASK_IMAGE,
+            "data:image/svg+xml;base64,PHN2Zy8+",
+            "data:image/svg+xml;charset=utf-8;base64,PHN2Zy8+",
+        ):
+            with self.subTest(data_uri):
+                c = WordCloud().add("", words, mask_image=data_uri)
+                self.assertIn(f".src = '{data_uri}';", c.render_embed())
+
+    def test_wordcloud_mask_image_invalid_data_uri(self):
+        for data_uri in (
+            "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'></svg>",
+            "data:image/png;base64,",
+            "data:image/png;base64,iVBORw0KGgo",
+            "data:image/png;base64,iVBORw0KGgo=\n",
+            "data:image/png;base64,iVBO';alert(1);'",
+            "data:image/png;base64,</script>",
+            "data:image/png';alert(1);';base64,iVBORw0KGgo=",
+            "data:text/html;base64,iVBORw0KGgo=",
+        ):
+            with self.subTest(data_uri):
+                with self.assertRaises(WordCloudMaskImageException):
+                    WordCloud().add("", words, mask_image=data_uri)
+
+    @patch("pathlib.Path.is_file", side_effect=OSError("File name too long"))
+    def test_wordcloud_mask_image_invalid_long_string(self, _):
+        # pathlib raises for long strings, which used to skip all checks
+        with self.assertRaises(WordCloudMaskImageException):
+            WordCloud().add("", words, mask_image="';alert(1);'" * 100)
+
+    def test_wordcloud_mask_image_path_with_quotes(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "it's a mask.png")
+            with open(path, "wb") as f:
+                f.write(base64.b64decode(MASK_IMAGE.split(",")[1]))
+            html = WordCloud().add("", words, mask_image=path).render_embed()
+        self.assertIn(f".src = '{MASK_IMAGE}';", html)
+        self.assertNotIn("it's", html)
+
+    def test_wordcloud_mask_image_per_series(self):
+        masks = [MASK_IMAGE, OPPOSITE_MASK_IMAGE]
+        c = WordCloud()
+        for mask in masks:
+            c.add("", words, mask_image=mask)
+        html = c.render_embed()
+        sources = dict(re.findall(r"(maskImage_\w+)\.src = '([^']*)'", html))
+        used = re.findall(r'"maskImage": (\w+)', html)
+        self.assertEqual(masks, [sources[name] for name in used])
+
+    def test_wordcloud_mask_image_in_notebook(self):
+        # The notebook gives the charts new IDs
+        for notebook in (NotebookType.JUPYTER_NOTEBOOK, NotebookType.JUPYTER_LAB):
+            for kind in ("chart", "page", "tab"):
+                c = WordCloud().add("", words, mask_image=MASK_IMAGE)
+                target = c
+                if kind == "page":
+                    target = Page().add(c)
+                elif kind == "tab":
+                    target = Tab().add(c, "tab")
+                with self.subTest((notebook, kind)):
+                    with patch.object(CurrentConfig, "NOTEBOOK_TYPE", notebook):
+                        html = target.render_notebook().data
+                    self.assertIn(f"var chart_{c.chart_id} = ", html)
+                    self.assertEqual(
+                        [c.chart_id], re.findall(r"chart_(\w+)\.resize\(\)", html)
+                    )
+
+    def _render_in_browser(self, folder, chart):
+        """Return the words in the browser with their horizontal positions"""
+        html = os.path.join(folder, "render.html")
+        chart.render(html)
+        dom = subprocess.run(
+            [
+                self.browser,
+                "--headless",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--user-data-dir=" + os.path.join(folder, "profile"),
+                "--virtual-time-budget=8000",
+                "--dump-dom",
+                "file:///" + html.replace(os.sep, "/").lstrip("/"),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            timeout=60,
+        ).stdout.decode("utf-8")
+        result = []
+        for tag, text in re.findall(r"(<text[^>]*>)([^<]+)</text>", dom):
+            transform = re.search(r"(?:translate|matrix)\(([^)]*)\)", tag).group(1)
+            x = float(transform.replace(",", " ").split()[-2])
+            result.append((text, x))
+        return sorted(result)
 
     def test_wordcloud_mask_image_first_render_in_browser(self):
-        chrome = find_chrome()
-        if chrome is None:
-            self.skipTest("Chrome is not installed")
+        self.browser = find_browser()
+        if self.browser is None:
+            self.skipTest("Chrome or Edge is not installed")
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
         # Local copies of the scripts, so that only this download needs the network.
@@ -154,48 +251,48 @@ class TestWordcloudChart(unittest.TestCase):
                 self.skipTest("Cannot download " + name)
             with open(os.path.join(folder, name), "wb") as f:
                 f.write(script)
-        mask_file = os.path.join(folder, "mask.png")
-        with open(mask_file, "wb") as f:
-            f.write(base64.b64decode(MASK_IMAGE.split(",")[1]))
+        files = []
+        for i, mask in enumerate((MASK_IMAGE, OPPOSITE_MASK_IMAGE)):
+            files.append(os.path.join(folder, f"mask{i}.png"))
+            with open(files[-1], "wb") as f:
+                f.write(base64.b64decode(mask.split(",")[1]))
 
         names = "Python Go Rust Java Linux API Cloud HTTP TCP UDP Data JSON".split()
-        data = [(name, 60 - i) for i, name in enumerate(names)]
-        for kind, mask_image in (("base64", MASK_IMAGE), ("file", mask_file)):
-            with self.subTest(kind):
-                html = os.path.join(folder, kind + ".html")
-                WordCloud(
-                    init_opts=opts.InitOpts(
-                        width="640px", height="360px", renderer="svg", js_host="./"
+        left = [("L" + name, 60 - i) for i, name in enumerate(names)]
+        right = [("R" + name, 60 - i) for i, name in enumerate(names)]
+
+        def word_cloud(*series):
+            init_opts = opts.InitOpts(
+                width="640px", height="360px", renderer="svg", js_host="./"
+            )
+            c = WordCloud(init_opts=init_opts)
+            for data, mask in series:
+                c.add("", data, mask_image=mask, word_size_range=[8, 20])
+            return c
+
+        for kind, (left_mask, right_mask) in (
+            ("base64", (MASK_IMAGE, OPPOSITE_MASK_IMAGE)),
+            ("file", files),
+        ):
+            both = ((left, left_mask), (right, right_mask))
+            for case, chart, expected in (
+                ("one series", word_cloud(both[0]), left),
+                ("two series", word_cloud(*both), left + right),
+                (
+                    "page",
+                    Page(js_host="./").add(*(word_cloud(series) for series in both)),
+                    left + right,
+                ),
+            ):
+                with self.subTest((kind, case)):
+                    drawn = self._render_in_browser(folder, chart)
+                    self.assertEqual(
+                        sorted(name for name, _ in expected),
+                        [name for name, _ in drawn],
                     )
-                ).add("", data, mask_image=mask_image, word_size_range=[12, 30]).render(
-                    html
-                )
-                dom = subprocess.run(
-                    [
-                        chrome,
-                        "--headless",
-                        "--disable-gpu",
-                        "--no-sandbox",
-                        "--user-data-dir=" + os.path.join(folder, "profile"),
-                        "--virtual-time-budget=8000",
-                        "--dump-dom",
-                        "file:///" + html.replace(os.sep, "/").lstrip("/"),
-                    ],
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    timeout=60,
-                ).stdout.decode("utf-8")
-                texts = re.findall(r"<text[^>]*>([^<]+)</text>", dom)
-                self.assertEqual(sorted(texts), sorted(names))
-                # Every word is inside the black left half of the mask.
-                for tag in re.findall(r"<text[^>]*>", dom):
-                    x = float(
-                        re.search(r"(?:translate|matrix)\(([^)]*)\)", tag)
-                        .group(1)
-                        .replace(",", " ")
-                        .split()[-2]
-                    )
-                    self.assertLess(x, 320)
+                    # Every word is inside the black half of its own mask.
+                    for name, x in drawn:
+                        self.assertEqual(name[0], "L" if x < 320 else "R", (name, x))
 
     @patch("pathlib.Path.is_file", side_effect=OSError("Simulated OS Error"))
     def test_encode_image_to_base64_os_error(self, mock_is_file):
