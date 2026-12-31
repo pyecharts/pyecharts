@@ -68,6 +68,8 @@ class Base(ChartMixin):
         self._is_geo_chart: bool = False
         self._geo_json_name: Optional[str] = None
         self._geo_json: Optional[dict] = None
+        # The custom maps of the charts in a Grid or Timeline, by name
+        self._inner_custom_maps: dict = {}
 
         self.render_options.update(embed_js=bool(_render_opts.get("embed_js")))
         self._render_cache: dict = dict()
@@ -120,9 +122,34 @@ class Base(ChartMixin):
             self, "nb_jupyter_notebook.html", "nb_jupyter_lab.html"
         )
 
+    def _get_custom_maps(self) -> dict:
+        maps = dict(self._inner_custom_maps)
+        if self._geo_json_name and self._geo_json:
+            maps[self._geo_json_name] = self._geo_json
+        return maps
+
+    def _add_custom_maps(self, chart: "Base"):
+        """
+        Take over the custom maps of a chart that becomes a part of this one
+        """
+        maps = chart._get_custom_maps()
+        for name, geo_json in maps.items():
+            known = self._inner_custom_maps.get(name, geo_json)
+            if known is not geo_json and (
+                utils.dump_geo_json(known) != utils.dump_geo_json(geo_json)
+            ):
+                raise ValueError(
+                    f"There are two different custom maps with the name {name!r}. "
+                    "ECharts has one map per name, please rename one of them"
+                )
+        self._inner_custom_maps.update(maps)
+
     @property
-    def _geo_json_contents(self) -> str:
-        return utils.dump_geo_json(self._geo_json)
+    def _custom_map_contents(self) -> list:
+        return [
+            (name, utils.dump_geo_json(geo_json))
+            for name, geo_json in self._get_custom_maps().items()
+        ]
 
     def _use_theme(self):
         if self.theme not in ThemeType.BUILTIN_THEMES:
