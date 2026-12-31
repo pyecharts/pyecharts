@@ -1,11 +1,15 @@
+from collections.abc import Iterable
 from itertools import chain
 from numbers import Real
 
 from .. import options as opts
 from .. import types
 from ..charts.base import Base
-from ..globals import RenderType, ThemeType, ToolTipFormatterType
+from ..commons.utils import find_axis_index
+from ..globals import ChartType, RenderType, ThemeType, ToolTipFormatterType
 from ..types import Optional, Sequence
+
+_POINT_CHART_TYPES = (ChartType.LINE, ChartType.SCATTER, ChartType.EFFECT_SCATTER)
 
 
 def _dataset_id(value) -> Optional[str]:
@@ -335,7 +339,38 @@ class RectChart(Chart):
     def reversal_axis(self):
         self.options["yAxis"][0]["data"] = self._xaxis_data
         self.options["xAxis"][0]["data"] = None
+        self._reverse_points()
         return self
+
+    def _reverse_points(self):
+        # Line, Scatter and EffectScatter store [x, y] rows instead of plain values
+        from .basic_charts.scatter import _same_data
+
+        if not isinstance(self._xaxis_data, Iterable):
+            return
+        for series in self.options["series"]:
+            data = series.get("data")
+            if series.get("type") not in _POINT_CHART_TYPES or data is None:
+                continue
+            if series.get("coordinateSystem") not in (None, "cartesian2d"):
+                continue
+            # encode already says which value belongs to which axis
+            if series.get("encode") is not None:
+                continue
+            index = series.get("xAxisIndex")
+            if index is None and series.get("xAxisId") is not None:
+                index = find_axis_index(self.options["xAxis"], series["xAxisId"])
+            elif index is None:
+                index = 0
+            if index != 0:
+                continue
+            # new list, the data can be shared with the chart passed to overlap()
+            series["data"] = rows = list(data)
+            for i, (row, label) in enumerate(zip(rows, self._xaxis_data)):
+                if not isinstance(row, list) or len(row) < 2:
+                    continue
+                if _same_data(row[0], label, same_nan=True):
+                    rows[i] = [row[1], row[0], *row[2:]]
 
     def overlap(self, chart: Base):
         from .basic_charts.scatter import _IndexedScatterData
