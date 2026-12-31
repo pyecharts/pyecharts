@@ -97,6 +97,18 @@ def merge_like_echarts(base: dict, frames: list):
     return shown
 
 
+def shown_backgrounds(timeline: Timeline, indices: list):
+    """
+    Get the background that ECharts shows in each of these frames. It keeps the one
+    before if a frame has none.
+    """
+    options = json.loads(timeline.dump_options())
+    shown = [options["baseOption"].get("backgroundColor")]
+    for i in indices:
+        shown.append(options["options"][i].get("backgroundColor", shown[-1]))
+    return shown[1:]
+
+
 class TestTimeLine(unittest.TestCase):
     def test_timeline_init_opts(self):
         timeline = Timeline(
@@ -113,8 +125,40 @@ class TestTimeLine(unittest.TestCase):
         self.assertFalse(options["baseOption"]["animation"])
         self.assertTrue(options["baseOption"]["aria"]["enabled"])
         # The color of a chart takes precedence
-        colors = [frame.get("backgroundColor") for frame in options["options"]]
-        self.assertEqual([None, "#fff"], colors)
+        self.assertEqual(["#eee", "#fff"], shown_backgrounds(timeline, [0, 1]))
+
+    def test_timeline_background_of_each_frame(self):
+        cases = [
+            # timeline, theme, charts, shown in the frames 0, 1, 2 and then 0 again
+            ("#eee", "white", [None, "#f00", None], ["#eee", "#f00", "#eee", "#eee"]),
+            ("#eee", "dark", [None, "#f00", None], ["#eee", "#f00", "#eee", "#eee"]),
+            ("#eee", "white", ["#f00", None, "#00f"], ["#f00", "#eee", "#00f", "#f00"]),
+            (
+                "#eee",
+                "white",
+                [None, "transparent", None],
+                ["#eee", "transparent", "#eee", "#eee"],
+            ),
+            (
+                None,
+                "white",
+                [None, "#f00", None],
+                ["transparent", "#f00", "transparent", "transparent"],
+            ),
+            ("#eee", "white", [None, None, None], ["#eee"] * 4),
+            (None, "white", [None, None, None], [None] * 4),
+        ]
+        for color, theme, colors, shown in cases:
+            with self.subTest(color=color, theme=theme, colors=colors):
+                timeline = Timeline(init_opts=opts.InitOpts(bg_color=color, theme=theme))
+                for i, bg_color in enumerate(colors):
+                    chart = Bar(init_opts=opts.InitOpts(bg_color=bg_color))
+                    timeline.add(chart.add_xaxis(["a"]).add_yaxis("s", [1]), str(i))
+                self.assertEqual(shown, shown_backgrounds(timeline, [0, 1, 2, 0]))
+                # Only the rendered options change
+                self.assertEqual(
+                    colors, [f["backgroundColor"] for f in timeline.options["options"]]
+                )
 
     def setUp(self):
         bar0 = (

@@ -7,7 +7,7 @@ from ... import types
 from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
-from ...globals import ChartType
+from ...globals import ChartType, ThemeType
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -293,8 +293,28 @@ class Timeline(Base):
         first = describe(frames[0])
         return any(describe(frame) != first for frame in frames[1:])
 
+    def __set_frame_backgrounds(self, options: dict):
+        """
+        Give each frame its background, in place.
+
+        ECharts keeps the background of the frame before if a frame has none, so a
+        chart without one gets that of the timeline.
+        """
+        frames = options["options"]
+        if all(frame.get("backgroundColor") is None for frame in frames):
+            return
+        background = options["baseOption"].get("backgroundColor")
+        if background is None and self.theme == ThemeType.WHITE:
+            # The other themes can have a background of their own
+            background = "transparent"
+        if background is not None:
+            for frame in frames:
+                if frame.get("backgroundColor") is None:
+                    frame["backgroundColor"] = background
+
     def get_options(self) -> dict:
         options = super().get_options()
+        self.__set_frame_backgrounds(options)
         replace = options["baseOption"]["timeline"].get("replaceMerge") or []
         if "dataset" in replace:
             for frame in options["options"]:
