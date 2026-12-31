@@ -1,5 +1,6 @@
 import numbers
 from decimal import Decimal
+from math import isfinite
 
 from ... import options as opts
 from ... import types
@@ -8,6 +9,12 @@ from ...globals import ChartType
 
 
 def _is_missing(value):
+    # Fast paths for the common native types; the ABC checks below are slow.
+    value_type = type(value)
+    if value_type is float:
+        return not isfinite(value)
+    if value_type is int or value_type is bool:
+        return False
     if value is None:
         return True
     if isinstance(value, Decimal):
