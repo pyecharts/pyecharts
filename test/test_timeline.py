@@ -1,5 +1,7 @@
+import copy
 import json
 import math
+import pickle
 import random
 import re
 import unittest
@@ -166,6 +168,39 @@ class TestTimeLine(unittest.TestCase):
                     self.assertEqual(
                         expected, {key: base[key] for key in default if key in base}
                     )
+
+    def test_timeline_animation_opts_of_copied_init_opts(self):
+        def animation(init_opts):
+            base = json.loads(Timeline(init_opts=init_opts).dump_options())["baseOption"]
+            return base.get("animation"), base.get("animationDurationUpdate")
+
+        copies = [
+            lambda init_opts: init_opts,
+            copy.copy,
+            copy.deepcopy,
+            lambda init_opts: pickle.loads(pickle.dumps(init_opts)),
+            lambda init_opts: copy.deepcopy(init_opts.opts),
+        ]
+        for make_copy in copies:
+            omitted = make_copy(opts.InitOpts(renderer="svg"))
+            self.assertEqual((None, None), animation(omitted))
+            for animation_opts, expected in (
+                (opts.AnimationOpts(), (True, 300)),
+                (opts.AnimationOpts(animation=False), (False, 300)),
+                ({"animation": False}, (False, None)),
+            ):
+                given = make_copy(opts.InitOpts(animation_opts=animation_opts))
+                self.assertEqual(expected, animation(given))
+
+        # A copy can be changed afterwards
+        changed = copy.deepcopy(opts.InitOpts())
+        changed.opts["animationOpts"].opts["animation"] = False
+        self.assertEqual((False, 300), animation(changed))
+        self.assertEqual((None, None), animation(opts.InitOpts()))
+
+        # The other charts keep their defaults
+        chart = Bar(init_opts=copy.deepcopy(opts.InitOpts()))
+        self.assertEqual(300, chart.options["animationDurationUpdate"])
 
     def test_timeline_background_of_each_frame(self):
         cases = [

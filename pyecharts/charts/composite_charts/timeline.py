@@ -8,7 +8,7 @@ from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
 from ...globals import ChartType, ThemeType
-from ...options.global_options import DEFAULT_ANIMATION_OPTS
+from ...options.global_options import DefaultAnimationOpts
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -51,12 +51,12 @@ class Timeline(Base):
         base_options = dict(self.options)
         if isinstance(init_opts, opts.InitOpts):
             init_opts = init_opts.opts
-        if init_opts.get("animationOpts", DEFAULT_ANIMATION_OPTS) is (
-            DEFAULT_ANIMATION_OPTS
-        ):
-            # ECharts keeps its own defaults, which are not those of AnimationOpts
-            for key in DEFAULT_ANIMATION_OPTS.opts:
-                base_options.pop(key, None)
+        animation_opts = init_opts.get("animationOpts", DefaultAnimationOpts())
+        if isinstance(animation_opts, DefaultAnimationOpts):
+            if animation_opts.is_unchanged():
+                # ECharts keeps its own defaults, which differ from AnimationOpts
+                for key in animation_opts.opts:
+                    base_options.pop(key, None)
         self.options = {
             "baseOption": {**base_options, "series": [], "timeline": {}},
             "options": [],
