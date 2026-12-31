@@ -8,6 +8,7 @@ from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
 from ...globals import ChartType
+from ...options.series_options import BasicOpts
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -24,6 +25,22 @@ def _word_cloud_options(frame: dict) -> list:
         for series in frame.get("series") or []
         if series.get("type") == ChartType.WORDCLOUD
     ]
+
+
+# Components that are only replaced if the frames have different ones
+_FRAME_COMPONENTS = ("geo3D", "globe", "axisPointer", "brush")
+
+
+def _structure(component):
+    """
+    Get which options of a component are set. Merging replaces their values, but it
+    doesn't remove an option that the next frame leaves out.
+    """
+    if isinstance(component, BasicOpts):
+        component = component.opts
+    if isinstance(component, dict):
+        return {k: _structure(v) for k, v in component.items() if v is not None}
+    return component is not None
 
 
 class Timeline(Base):
@@ -203,6 +220,9 @@ class Timeline(Base):
         Word clouds with different options are replaced as well, but only without an `id`
         or with another `id` in each frame. ECharts merges series with the same `id`, so
         these keep the options that the next frame leaves out.
+
+        geo3D, globe, axisPointer and brush are replaced if they differ in more than
+        their values.
         """
         base = self.options.get("baseOption")
         # Which of them each frame has, for the parallel axes by name
@@ -245,16 +265,22 @@ class Timeline(Base):
         else:
             replace = []
 
+        added = []
         if self.__has_different_datasets():
             # ECharts would merge a dataset and a reference to it with those of
             # another frame, for example a new datasetIndex with an old datasetId
+            added += ["dataset", "series"]
+        for key in _FRAME_COMPONENTS:
+            structures = [
+                _structure(frame.get(key)) for frame in self.options.get("options")
+            ]
+            if any(structure != structures[0] for structure in structures):
+                added.append(key)
+        if added:
             current = replace or base["timeline"].get("replaceMerge") or []
             if isinstance(current, str):
                 current = [current]
-            replace = [
-                *current,
-                *(key for key in ("dataset", "series") if key not in current),
-            ]
+            replace = [*current, *(key for key in added if key not in current)]
         if not replace:
             return
         base.get("timeline").update(replaceMerge=replace)
@@ -300,6 +326,8 @@ class Timeline(Base):
         if "dataset" in replace:
             for frame in options["options"]:
                 _use_dataset_indices(frame)
+        if "brush" in replace:
+            _hide_brush_buttons(options["options"])
         return options
 
 
@@ -307,6 +335,29 @@ def _as_list(datasets) -> list:
     if datasets is None:
         return []
     return [datasets] if isinstance(datasets, dict) else list(datasets)
+
+
+def _hide_brush_buttons(frames: list):
+    """
+    Hide the brush buttons in the frames without a brush, in place.
+
+    ECharts adds these buttons to the toolbox of a frame with a brush, and the next
+    frame would keep them. The other features of the toolbox stay as they are.
+    """
+    for i, frame in enumerate(frames):
+        if frame.get("brush") is not None:
+            continue
+        toolbox = _opts_dict(frame.get("toolbox"))
+        feature = _opts_dict(toolbox.get("feature"))
+        if feature.get("brush") is None:
+            feature["brush"] = {"type": []}
+            frames[i] = {**frame, "toolbox": {**toolbox, "feature": feature}}
+
+
+def _opts_dict(value) -> dict:
+    if isinstance(value, BasicOpts):
+        value = remove_key_with_none_value(value.opts)
+    return dict(value or {})
 
 
 def _use_dataset_indices(frame: dict):
