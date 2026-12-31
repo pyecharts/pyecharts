@@ -1,13 +1,55 @@
 import copy
+from itertools import chain
 from typing import Optional
 
 from ... import options as opts
 from ... import types
 from ...globals import ThemeType
+from ...options.series_options import BasicOpts
 from ..basic_charts.heatmap import HeatMap
-from ..basic_charts.radar import Radar
 from ..basic_charts.scatter import _IndexedScatterData
 from ..chart import Base, Chart, RectChart, _merge_datasets
+
+# Components that series or axes refer to by index, with the axes that belong to them
+_INDEXED_COMPONENTS = {
+    "radar": (),
+    "polar": ("radiusAxis", "angleAxis"),
+    "calendar": (),
+    "singleAxis": (),
+    "parallel": ("parallelAxis",),
+}
+
+
+def _component_list(options: dict, key: str) -> list:
+    components = options.get(key)
+    if components is None:
+        return []
+    if not isinstance(components, (list, tuple)):
+        components = [components]
+    return [
+        dict(item.opts if isinstance(item, BasicOpts) else item)
+        for item in components
+    ]
+
+
+def _merge_components(options: dict, chart_options: dict, series: list):
+    for key, axis_keys in _INDEXED_COMPONENTS.items():
+        components = _component_list(chart_options, key)
+        if not components:
+            continue
+        current = _component_list(options, key)
+        axes = {k: _component_list(chart_options, k) for k in axis_keys}
+        if current:
+            for item in chain(series, *axes.values()):
+                if item.get(f"{key}Id") is not None:
+                    continue
+                index = item.get(f"{key}Index") or 0
+                # Any other index already refers to a component of the Grid
+                if index in range(len(components)):
+                    item[f"{key}Index"] = index + len(current)
+        options[key] = current + components
+        for axis_key, items in axes.items():
+            options[axis_key] = _component_list(options, axis_key) + items
 
 
 class Grid(Base):
@@ -112,8 +154,7 @@ class Grid(Base):
 
         if self._axis_index > 0:
             self.options.get("legend").extend(chart.options.get("legend"))
-            if isinstance(chart, Radar):
-                self.options.get("radar").extend(chart.options.get("radar"))
+            _merge_components(self.options, chart.options, series)
 
         self.options.get("grid").append(grid_opts)
         self._axis_index += 1

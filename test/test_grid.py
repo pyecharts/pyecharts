@@ -1,8 +1,22 @@
+import json
 import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Bar, Grid, Line, Radar, Geo, Map, Scatter
+from pyecharts.charts import (
+    Bar,
+    Calendar,
+    Geo,
+    Grid,
+    Line,
+    Map,
+    Parallel,
+    Pie,
+    Polar,
+    Radar,
+    Scatter,
+    ThemeRiver,
+)
 from pyecharts.globals import ThemeType, ChartType
 from pyecharts.faker import Faker
 
@@ -445,6 +459,95 @@ class TestGridComponent(unittest.TestCase):
         grid.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("radar", content)
+
+    def _component_charts(self, key):
+        if key == "radar":
+            return [
+                Radar()
+                .add_schema([opts.RadarIndicatorItem(name=name)])
+                .add(name, [[1]])
+                for name in ("a", "b")
+            ]
+        if key == "polar":
+            return [
+                Polar()
+                .add_schema(angleaxis_opts=opts.AngleAxisOpts(data=[name]))
+                .add(name, [1], type_="bar", center=center)
+                for name, center in (("a", ["25%", "50%"]), ("b", ["75%", "50%"]))
+            ]
+        if key == "calendar":
+            return [
+                Calendar().add(
+                    year,
+                    [[f"{year}-01-01", 1]],
+                    calendar_opts=opts.CalendarOpts(range_=year),
+                )
+                for year in ("2025", "2026")
+            ]
+        if key == "singleAxis":
+            return [
+                ThemeRiver().add(
+                    ["a"],
+                    [["2026/01/01", 1, "a"]],
+                    singleaxis_opts=opts.SingleAxisOpts(type_="time", pos_left=left),
+                )
+                for left in ("5%", "55%")
+            ]
+        return [
+            Parallel()
+            .add_schema(
+                [opts.ParallelAxisOpts(dim=0, name=name)],
+                parallel_opts=opts.ParallelOpts(pos_left=left),
+            )
+            .add(name, [[1]])
+            for name, left in (("a", "5%"), ("b", "55%"))
+        ]
+
+    def test_grid_keeps_components_of_later_charts(self):
+        axes = {
+            "polar": ["radiusAxis", "angleAxis"],
+            "parallel": ["parallelAxis"],
+        }
+        for key in ("radar", "polar", "calendar", "singleAxis", "parallel"):
+            for others in ([], [Bar()], [Pie()]):
+                with self.subTest(key=key, others=len(others)):
+                    charts = self._component_charts(key)
+                    before = [chart.dump_options() for chart in charts]
+                    grid = Grid()
+                    for chart in others + charts:
+                        grid.add(chart, grid_opts=opts.GridOpts())
+                    options = json.loads(grid.dump_options())
+
+                    self.assertEqual(2, len(options[key]))
+                    self.assertNotEqual(options[key][0], options[key][1])
+                    for item_key in ["series"] + axes.get(key, []):
+                        self.assertEqual(
+                            [0, 1],
+                            [i.get(f"{key}Index", 0) for i in options[item_key]],
+                        )
+                    # The charts can still be used on their own
+                    self.assertEqual(before, [c.dump_options() for c in charts])
+
+    def test_grid_keeps_global_component_index(self):
+        charts = self._component_charts("radar")
+        charts[1].options["series"][0]["radarIndex"] = 1
+        grid = Grid()
+        for chart in charts:
+            grid.add(chart, grid_opts=opts.GridOpts())
+        self.assertEqual(1, grid.options["series"][1]["radarIndex"])
+
+    def test_grid_keeps_component_id(self):
+        first = Parallel().add_schema([opts.ParallelAxisOpts(dim=0)])
+        second = (
+            Parallel()
+            .add_schema([opts.ParallelAxisOpts(dim=0)])
+            .add("a", [[1]], parallel_id="second")
+        )
+        grid = Grid()
+        for chart in (first, second):
+            grid.add(chart, grid_opts=opts.GridOpts())
+        self.assertIsNone(grid.options["series"][0]["parallelIndex"])
+        self.assertEqual("second", grid.options["series"][0]["parallelId"])
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_grid_mutil_yaxis(self, fake_writer):
