@@ -1,10 +1,15 @@
 import base64
+import functools
+import http.server
 import json
 import os
+import queue
 import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -62,6 +67,61 @@ def download(url, attempts=5):
         except OSError:
             pass
     return None
+
+
+# Runs before the scripts of the page. Sends the page to the test once all masks are
+# decoded and the expected number of words stays unchanged, or when the time is up.
+REPORT_SCRIPT = """
+<script>
+(function () {
+    var start = Date.now(), errors = [], decoded = false, last = null, since = start;
+    window.addEventListener('error', function (e) {
+        errors.push(e.message || 'cannot load ' + e.target.src);
+    }, true);
+    function masks() {
+        return Object.keys(window).filter(function (name) {
+            return name.indexOf('maskImage_') === 0;
+        });
+    }
+    function check() {
+        var now = Date.now(), dom = document.body ? document.body.innerHTML : '';
+        var words = document.querySelectorAll('text').length;
+        if (dom !== last) { last = dom; since = now; }
+        var ready = decoded && words >= %(words)d && now - since >= 500;
+        if (!ready && now - start < %(timeout)d) { setTimeout(check, 50); return; }
+        var report = {
+            ready: ready, words: words, decoded: decoded, errors: errors,
+            milliseconds: now - start, readyState: document.readyState, dom: dom,
+            masks: masks().map(function (name) {
+                return [name, window[name].complete, window[name].naturalWidth];
+            })
+        };
+        fetch('/report', {method: 'POST', body: JSON.stringify(report)});
+    }
+    window.addEventListener('load', function () {
+        var decoding = masks().map(function (name) { return window[name].decode(); });
+        Promise.all(decoding).then(
+            function () { decoded = true; },
+            function (e) { errors.push(String(e)); }
+        );
+    });
+    check();
+})();
+</script>
+"""
+
+
+class ReportHandler(http.server.SimpleHTTPRequestHandler):
+    """Serves the pages, and receives their reports"""
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(204)
+        self.end_headers()
+        self.server.reports.put(json.loads(body.decode("utf-8")))
+
+    def log_message(self, *args):
+        pass
 
 
 class TestWordcloudChart(unittest.TestCase):
@@ -227,31 +287,74 @@ class TestWordcloudChart(unittest.TestCase):
                         [c.chart_id], re.findall(r"chart_(\w+)\.resize\(\)", html)
                     )
 
-    def _render_in_browser(self, folder, chart):
+    def _render_in_browser(self, folder, chart, word_count):
         """Return the words in the browser with their horizontal positions"""
-        html = os.path.join(folder, "render.html")
-        chart.render(html)
-        dom = subprocess.run(
-            [
-                self.browser,
-                "--headless",
-                "--disable-gpu",
-                "--no-sandbox",
-                "--user-data-dir=" + os.path.join(folder, "profile"),
-                "--virtual-time-budget=8000",
-                "--dump-dom",
-                "file:///" + html.replace(os.sep, "/").lstrip("/"),
-            ],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            timeout=60,
-        ).stdout.decode("utf-8")
+        run = tempfile.mkdtemp(dir=folder)
+        page = os.path.basename(run) + ".html"
+        chart.render(os.path.join(folder, page))
+        with open(os.path.join(folder, page), "r+", encoding="utf-8") as f:
+            script = REPORT_SCRIPT % {"words": word_count, "timeout": 30000}
+            html = f.read().replace("<head>", "<head>" + script, 1)
+            f.seek(0)
+            f.write(html)
+
+        handler = functools.partial(ReportHandler, directory=folder)
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        server.daemon_threads = True
+        server.reports = queue.Queue()
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        log = os.path.join(run, "browser.log")
+        report = None
+        try:
+            with open(log, "wb") as output:
+                browser = subprocess.Popen(
+                    [
+                        self.browser,
+                        "--headless",
+                        "--disable-gpu",
+                        "--no-sandbox",
+                        "--no-first-run",
+                        "--no-default-browser-check",
+                        "--use-mock-keychain",
+                        "--user-data-dir=" + os.path.join(run, "profile"),
+                        "--remote-debugging-port=0",
+                        f"http://127.0.0.1:{server.server_port}/{page}",
+                    ],
+                    stdout=output,
+                    stderr=subprocess.STDOUT,
+                )
+                # The page reports after 30 seconds at the latest, the rest is for the
+                # start of the browser. Stop waiting if the browser is gone.
+                deadline = time.monotonic() + 90
+                while report is None and time.monotonic() < deadline:
+                    exit_code = browser.poll()
+                    try:
+                        report = server.reports.get(timeout=1)
+                    except queue.Empty:
+                        if exit_code is not None:
+                            break
+                exit_code = browser.poll()
+                if exit_code is None:
+                    browser.kill()
+                    browser.wait(timeout=30)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        with open(log, encoding="utf-8", errors="replace") as f:
+            details = f"browser exit code: {exit_code} (None: was running)\n{f.read()}"
+        if report is None:
+            self.fail("The page did not report.\n" + details)
+        details = json.dumps(report, indent=1, ensure_ascii=False) + "\n" + details
+        self.assertEqual([], report["errors"], details)
+        self.assertTrue(report["decoded"], details)
+
         result = []
-        for tag, text in re.findall(r"(<text[^>]*>)([^<]+)</text>", dom):
+        for tag, text in re.findall(r"(<text[^>]*>)([^<]+)</text>", report["dom"]):
             transform = re.search(r"(?:translate|matrix)\(([^)]*)\)", tag).group(1)
             x = float(transform.replace(",", " ").split()[-2])
             result.append((text, x))
-        return sorted(result)
+        return sorted(result), details
 
     def test_wordcloud_mask_image_first_render_in_browser(self):
         self.browser = find_browser()
@@ -300,14 +403,18 @@ class TestWordcloudChart(unittest.TestCase):
                 ),
             ):
                 with self.subTest((kind, case)):
-                    drawn = self._render_in_browser(folder, chart)
+                    drawn, details = self._render_in_browser(
+                        folder, chart, len(expected)
+                    )
                     self.assertEqual(
                         sorted(name for name, _ in expected),
                         [name for name, _ in drawn],
+                        details,
                     )
                     # Every word is inside the black half of its own mask.
                     for name, x in drawn:
-                        self.assertEqual(name[0], "L" if x < 320 else "R", (name, x))
+                        side = "L" if x < 320 else "R"
+                        self.assertEqual(name[0], side, f"{name} at {x}\n{details}")
 
     @patch("pathlib.Path.is_file", side_effect=OSError("Simulated OS Error"))
     def test_encode_image_to_base64_os_error(self, mock_is_file):
