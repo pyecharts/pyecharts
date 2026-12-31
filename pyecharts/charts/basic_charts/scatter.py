@@ -134,7 +134,7 @@ class _IndexedScatterData(list):
         axis_id: types.Optional[types.Numeric] = None,
     ) -> types.Sequence:
         if not _same_data(self, self._original_data, same_nan=True):
-            return self
+            return deepcopy(self)
         values = self._resolve_axis_data(axes, index, axis_id)
         if values is not None and not self._has_compatible_x_labels(values):
             return self._pair_fn(values, deepcopy(self._y_axis))

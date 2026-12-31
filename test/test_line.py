@@ -97,6 +97,35 @@ class TestLineChart(unittest.TestCase):
         self.assertEqual(data[3]["value"], [12, 4])
         self.assertEqual(item.opts["value"], 2)
 
+    def test_line_explicit_points_beyond_xaxis(self):
+        first = opts.LineItem(name="one", value=1)
+        second = {"value": (10, 2), "status": "ready"}
+        last = opts.LineItem(name="three", value=[12, 3], symbol="triangle")
+        points = [first, second, 4, last]
+        chart = Line().add_xaxis([2.2]).add_yaxis("series", points)
+        rows = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["value"], [2.2, 1])
+        self.assertEqual(rows[1], {"value": [10, 2], "status": "ready"})
+        self.assertEqual(rows[2]["value"], [12, 3])
+        self.assertEqual(rows[2]["name"], "three")
+        self.assertEqual(rows[2]["symbol"], "triangle")
+        self.assertEqual(first.opts["value"], 1)
+        self.assertEqual(second["value"], (10, 2))
+        self.assertEqual(last.opts["value"], [12, 3])
+
+    def test_line_short_xaxis_skips_incomplete_points(self):
+        points = [
+            1,
+            2,
+            {"value": 3},
+            opts.LineItem(value=4),
+            {"value": []},
+            opts.LineItem(value=[5]),
+        ]
+        chart = Line().add_xaxis([2.2]).add_yaxis("series", points)
+        self.assertEqual(chart.get_options()["series"][0]["data"], [[2.2, 1]])
+
     def test_line_scalar_items_keep_implicit_positions(self):
         items = [opts.LineItem(name="one", value=1), opts.LineItem(name="two", value=2)]
         for chart in (Line(), Line().add_xaxis([2023, 2024])):
@@ -505,6 +534,49 @@ class TestLineChart(unittest.TestCase):
         line = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4, 5], xaxis_id="host")
         series = host.overlap(line).options["series"]
         self.assertEqual(series[1]["data"], [["H", 3], ["I", 4], ["J", 5]])
+
+    def test_line_xaxis_id_grid_keeps_edited_item_style(self):
+        style = opts.ItemStyleOpts(color="red")
+        points = [1, opts.LineItem(value=2, itemstyle_opts=style)]
+        line = (
+            Line()
+            .add_xaxis(["X", "Y"])
+            .extend_axis(xaxis={"id": "top"}, xaxis_data=["A", "B"])
+            .add_yaxis("line", points, xaxis_id="top")
+        )
+        source = line.options["series"][0]["data"][1]["itemStyle"]
+        source.update(color="green")
+        bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+        grid = Grid().add(bar, opts.GridOpts()).add(line, opts.GridOpts())
+        point = grid.options["series"][1]["data"][1]
+        self.assertEqual(point["value"], ["B", 2])
+        self.assertEqual(point["itemStyle"].get("color"), "green")
+        point["itemStyle"].update(color="blue")
+        self.assertEqual(source.get("color"), "green")
+        self.assertEqual(style.get("color"), "red")
+
+    def test_line_xaxis_id_isolates_explicit_points(self):
+        points = [{"value": ["A", 10]}, opts.LineItem(value=["B", 20])]
+        line = Line().add_xaxis(["A"]).add_yaxis("line", points, xaxis_id="main")
+        bar = (
+            Bar()
+            .add_xaxis(["B", "A"])
+            .add_yaxis("bar", [1, 2])
+            .set_global_opts(xaxis_opts={"id": "main"})
+        )
+        grid = (
+            Grid()
+            .add(bar, opts.GridOpts())
+            .add(line, opts.GridOpts(), is_control_axis_index=True)
+        )
+        for chart in (grid, bar.overlap(line)):
+            first, second = chart.options["series"][-1]["data"]
+            self.assertEqual(first["value"], ["A", 10])
+            self.assertEqual(second.get("value"), ["B", 20])
+            first["value"][1] = second.get("value")[1] = 0
+        for source in (points, line.options["series"][0]["data"]):
+            self.assertEqual(source[0]["value"], ["A", 10])
+            self.assertEqual(source[1].get("value"), ["B", 20])
 
     def test_line_xaxis_id_keeps_edited_data_in_grid(self):
         line = self._line_on_second_axis()
