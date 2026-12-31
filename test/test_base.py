@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import datetime
 from unittest.mock import patch
@@ -94,6 +95,28 @@ class TestBaseClass(unittest.TestCase):
             formatter.js_code,
             "--x_x--0_0--function(p){return p.name + '\\n' + p.value;}--x_x--0_0--",
         )
+
+    def test_dump_options_keeps_quotes_and_backslashes_of_js_code(self):
+        for code in (
+            'function(p){return "a" + p.name;}',
+            r"function(p){return p.name.replace(/\d+\/\.\n/g, '');}",
+            '"quoted"',
+            r'function(p){return "say \"hi\" \\ \n";}',
+        ):
+            c = (
+                Bar()
+                .add_xaxis(['x "1" \\d'])
+                .add_yaxis("s", [1], label_opts=LabelOpts(formatter=JsCode(code)))
+                .add_yaxis("t", [1], label_opts=LabelOpts(formatter=JsCode(code)))
+            )
+            contents = c.dump_options()
+            self.assertEqual(contents.count(f'"formatter": {code},'), 2)
+            self.assertIn(code, c.render_embed())
+            # Ordinary strings are still escaped
+            self.assertIn(r'"x \"1\" \\d"', contents)
+            # The code is a valid JSON string when the quotes are kept
+            options = json.loads(c.dump_options_with_quotes())
+            self.assertEqual(options["xAxis"][0]["data"], ['x "1" \\d'])
 
     def test_base_animation_option(self):
         c0 = Base(init_opts=InitOpts(animation_opts=AnimationOpts(animation=False)))
