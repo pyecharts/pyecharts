@@ -81,6 +81,7 @@ def merge_like_echarts(base: dict, frames: list):
     """
     Get the components shown after a timeline was opened at the first of these
     frames and moved to the others. ECharts merges components of the same type.
+    Those in `replaceMerge` are only merged if both have the same ID.
     """
     names = ["calendar", "singleAxis", "parallel", "parallelAxis", "series"]
     names += ["geo3D", "globe", "axisPointer", "brush"]
@@ -101,7 +102,13 @@ def merge_like_echarts(base: dict, frames: list):
     merge(frames[0])
     for frame in frames[1:]:
         for name in base["timeline"].get("replaceMerge", []):
-            shown[name] = []
+            new = frame.get(name, [])
+            ids = [item.get("id") for item in (new if isinstance(new, list) else [new])]
+            shown[name] = [
+                old
+                for old in shown[name]
+                if old.get("id") is not None and old["id"] in ids
+            ]
         merge(frame)
     return shown
 
@@ -728,6 +735,57 @@ class TestTimeLine(unittest.TestCase):
         )["options"]
         self.assertNotIn("toolbox", frames[0])
         self.assertEqual({"restore": {}}, frames[1]["toolbox"]["feature"])
+
+    def test_timeline_hides_the_brush_buttons_of_each_toolbox(self):
+        def bar(brush=None, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        save = {"show": True, "feature": {"saveAsImage": {"show": True}}}
+        restore = {"id": "r", "show": True, "feature": {"restore": {"show": True}}}
+        own_button = {"feature": {"brush": {"type": ["clear"]}, "dataZoom": {}}}
+        hidden = {"brush": {"type": []}}
+        for toolboxes in (
+            [save, restore, own_button],
+            (opts.ToolboxOpts(feature=save["feature"]), restore, own_button),
+        ):
+            with self.subTest(type=type(toolboxes).__name__):
+                timeline = Timeline().add(bar(brush=opts.BrushOpts()), "0")
+                timeline.add(bar(toolbox=toolboxes), "1").add(bar(toolbox=[]), "2")
+                frames = json.loads(timeline.dump_options())["options"]
+                first, second, third = frames[1]["toolbox"]
+                self.assertEqual({**save["feature"], **hidden}, first["feature"])
+                self.assertTrue(first["show"])
+                self.assertEqual(
+                    {**restore, "feature": {**restore["feature"], **hidden}}, second
+                )
+                self.assertEqual(own_button, third)
+                self.assertEqual({"feature": hidden}, frames[2]["toolbox"])
+                # The options of the chart don't change
+                self.assertNotIn("brush", save["feature"])
+
+    def test_timeline_merges_a_brush_with_the_same_id(self):
+        def bar(**brush):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            chart.options.update(brush=brush)
+            return chart
+
+        def shown_brush(first: dict, second: dict) -> dict:
+            timeline = Timeline().add(bar(**first), "0").add(bar(**second), "1")
+            options = json.loads(timeline.dump_options())
+            self.assertEqual(
+                ["brush"], options["baseOption"]["timeline"]["replaceMerge"]
+            )
+            return merge_like_echarts(options["baseOption"], options["options"])["brush"]
+
+        linked = {"id": "a", "brushLink": "all"}
+        # The same ID means the same component, which keeps the other options
+        self.assertEqual([linked], shown_brush(linked, {"id": "a"}))
+        self.assertEqual([{"id": "b"}], shown_brush(linked, {"id": "b"}))
+        self.assertEqual(
+            [{"brushMode": "single"}],
+            shown_brush({"brushLink": "all"}, {"brushMode": "single"}),
+        )
 
     def test_timeline_map3d(self):
         chart = Map3D().add_schema(maptype="china").add("s", [("a", 1)])

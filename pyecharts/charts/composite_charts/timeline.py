@@ -47,6 +47,11 @@ class Timeline(Base):
     """
     `Timeline` provides functions like switching and playing between multiple charts.
 
+    A brush, axisPointer, geo3D or globe is only shown in the frames of the charts that
+    have it. ECharts treats one with the same `id` in two frames as the same component,
+    so it keeps its state and the options that the next chart leaves out. Give such an
+    option in both charts, or use different IDs.
+
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
     leaves out, such as `sourceHeader`, from one with the same ID in another chart.
@@ -223,7 +228,7 @@ class Timeline(Base):
         these keep the options that the next frame leaves out.
 
         geo3D, globe, axisPointer and brush are replaced if they differ in more than
-        their values.
+        their values. This also needs no `id` or another `id` in each frame.
         """
         base = self.options.get("baseOption")
         # Which of them each frame has, for the parallel axes by name
@@ -342,17 +347,27 @@ def _hide_brush_buttons(frames: list):
     """
     Hide the brush buttons in the frames without a brush, in place.
 
-    ECharts adds these buttons to the toolbox of a frame with a brush, and the next
-    frame would keep them. The other features of the toolbox stay as they are.
+    ECharts adds these buttons to the first toolbox of a frame with a brush, and the
+    next frame would keep them. The other features and toolboxes stay as they are.
     """
     for i, frame in enumerate(frames):
         if frame.get("brush") is not None:
             continue
-        toolbox = _opts_dict(frame.get("toolbox"))
-        feature = _opts_dict(toolbox.get("feature"))
-        if feature.get("brush") is None:
-            feature["brush"] = {"type": []}
-            frames[i] = {**frame, "toolbox": {**toolbox, "feature": feature}}
+        toolbox = frame.get("toolbox")
+        if isinstance(toolbox, list) and toolbox:
+            # With IDs, the first toolbox of the other frame can be any of these
+            toolbox = [_without_brush_buttons(item) for item in toolbox]
+        else:
+            toolbox = _without_brush_buttons(toolbox)
+        frames[i] = {**frame, "toolbox": toolbox}
+
+
+def _without_brush_buttons(toolbox) -> dict:
+    toolbox = _opts_dict(toolbox)
+    feature = _opts_dict(toolbox.get("feature"))
+    if feature.get("brush") is None:
+        feature["brush"] = {"type": []}
+    return {**toolbox, "feature": feature}
 
 
 def _opts_dict(value) -> dict:
