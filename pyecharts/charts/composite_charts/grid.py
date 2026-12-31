@@ -35,6 +35,7 @@ class Grid(Base):
         grid_index: Optional[int] = None,
         is_control_axis_index: bool = False,
     ):
+        self._add_custom_maps(chart)
         if self.options is None:
             self.options = copy.deepcopy(chart.options)
             self.options.update(grid=[], title=[])

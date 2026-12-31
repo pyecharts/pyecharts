@@ -4,11 +4,11 @@ import simplejson as json
 
 from ... import options as opts
 from ... import types
+from ...options.series_options import BasicOpts
 from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
 from ...globals import ChartType
-from ...options.series_options import BasicOpts
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -144,6 +144,7 @@ class Timeline(Base):
         return self
 
     def add(self, chart: Base, time_point: str):
+        self._add_custom_maps(chart)
         for dep in chart.js_dependencies.items:
             self.js_dependencies.add(dep)
         self._time_points.append(time_point)
