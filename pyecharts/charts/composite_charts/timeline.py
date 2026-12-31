@@ -1,4 +1,4 @@
-from typing import Sequence
+from typing import Optional, Sequence
 
 import simplejson as json
 
@@ -34,13 +34,30 @@ _FRAME_COMPONENTS = ("geo3D", "globe", "axisPointer", "brush")
 def _structure(component):
     """
     Get which options of a component are set. Merging replaces their values, but it
-    doesn't remove an option that the next frame leaves out.
+    doesn't remove an option that the next frame leaves out. A component with another
+    `id`, or one that is missing in a list, would stay as well.
     """
+    if component is None:
+        return []
+    if isinstance(component, (list, tuple)):
+        return [(_component_id(item), _option_keys(item)) for item in component]
+    return _structure([component])
+
+
+def _component_id(component) -> Optional[str]:
+    if isinstance(component, BasicOpts):
+        component = component.opts
+    # ECharts compares IDs as strings
+    value = component.get("id") if isinstance(component, dict) else None
+    return None if value is None else str(value)
+
+
+def _option_keys(component):
     if isinstance(component, BasicOpts):
         component = component.opts
     if isinstance(component, dict):
-        return {k: _structure(v) for k, v in component.items() if v is not None}
-    return component is not None
+        return {k: _option_keys(v) for k, v in component.items() if v is not None}
+    return True
 
 
 class Timeline(Base):
@@ -50,7 +67,8 @@ class Timeline(Base):
     A brush, axisPointer, geo3D or globe is only shown in the frames of the charts that
     have it. ECharts treats one with the same `id` in two frames as the same component,
     so it keeps its state and the options that the next chart leaves out. Give such an
-    option in both charts, or use different IDs.
+    option in both charts, or use different IDs. The buttons of a brush are hidden with
+    it, unless the toolbox of the next chart or its features are written as `JsCode`.
 
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
@@ -349,6 +367,7 @@ def _hide_brush_buttons(frames: list):
 
     ECharts adds these buttons to the first toolbox of a frame with a brush, and the
     next frame would keep them. The other features and toolboxes stay as they are.
+    A toolbox or feature written as `JsCode` isn't changed, so it keeps the buttons.
     """
     for i, frame in enumerate(frames):
         if frame.get("brush") is not None:
@@ -362,18 +381,23 @@ def _hide_brush_buttons(frames: list):
         frames[i] = {**frame, "toolbox": toolbox}
 
 
-def _without_brush_buttons(toolbox) -> dict:
-    toolbox = _opts_dict(toolbox)
-    feature = _opts_dict(toolbox.get("feature"))
+def _without_brush_buttons(toolbox):
+    options = _opts_dict(toolbox)
+    feature = None if options is None else _opts_dict(options.get("feature"))
+    if feature is None:
+        return toolbox
     if feature.get("brush") is None:
         feature["brush"] = {"type": []}
-    return {**toolbox, "feature": feature}
+    return {**options, "feature": feature}
 
 
-def _opts_dict(value) -> dict:
+def _opts_dict(value) -> Optional[dict]:
+    """Get a copy of the options, or None if they are something else like `JsCode`"""
     if isinstance(value, BasicOpts):
         value = remove_key_with_none_value(value.opts)
-    return dict(value or {})
+    if not value:
+        return {}
+    return dict(value) if isinstance(value, dict) else None
 
 
 def _use_dataset_indices(frame: dict):
