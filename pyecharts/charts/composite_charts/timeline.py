@@ -1,13 +1,15 @@
-from typing import Sequence
+from typing import Optional, Sequence
 
 import simplejson as json
 
 from ... import options as opts
 from ... import types
+from ...options.series_options import BasicOpts
 from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
-from ...globals import ChartType
+from ...globals import ChartType, ThemeType
+from ...options.global_options import DefaultAnimationOpts
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -26,13 +28,58 @@ def _word_cloud_options(frame: dict) -> list:
     ]
 
 
+# Components that are only replaced if the frames have different ones
+_FRAME_COMPONENTS = ("geo3D", "globe", "axisPointer", "brush")
+
+
+def _structure(component):
+    """
+    Get which options of a component are set. Merging replaces their values, but it
+    doesn't remove an option that the next frame leaves out. A component with another
+    `id`, or one that is missing in a list, would stay as well.
+    """
+    if component is None:
+        return []
+    if isinstance(component, (list, tuple)):
+        return [(_component_id(item), _option_keys(item)) for item in component]
+    return _structure([component])
+
+
+def _component_id(component) -> Optional[str]:
+    if isinstance(component, BasicOpts):
+        component = component.opts
+    # ECharts compares IDs as strings
+    value = component.get("id") if isinstance(component, dict) else None
+    return None if value is None else str(value)
+
+
+def _option_keys(component):
+    if isinstance(component, BasicOpts):
+        component = component.opts
+    if isinstance(component, dict):
+        return {k: _option_keys(v) for k, v in component.items() if v is not None}
+    return True
+
+
 class Timeline(Base):
     """
     `Timeline` provides functions like switching and playing between multiple charts.
 
+    A brush, axisPointer, geo3D or globe is only shown in the frames of the charts that
+    have it. ECharts treats one with the same `id` in two frames as the same component,
+    so it keeps its state and the options that the next chart leaves out. Give such an
+    option in both charts, or use different IDs. The buttons of a brush are hidden with
+    it, unless the toolbox of the next chart or its features are written as `JsCode`.
+
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
     leaves out, such as `sourceHeader`, from one with the same ID in another chart.
+
+    The `bg_color` of a chart is only used in its own frame, the others get that of the
+    timeline. If a theme has its own background, set the `bg_color` of the timeline as
+    well: ECharts can't return to the background of a theme after a frame with another.
+
+    The animation options of ECharts apply unless `init_opts` has `animation_opts`.
     """
 
     def __init__(
@@ -41,7 +88,19 @@ class Timeline(Base):
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
-        self.options = {"baseOption": {"series": [], "timeline": {}}, "options": []}
+        base_options = dict(self.options)
+        if isinstance(init_opts, opts.InitOpts):
+            init_opts = init_opts.opts
+        animation_opts = init_opts.get("animationOpts", DefaultAnimationOpts())
+        if isinstance(animation_opts, DefaultAnimationOpts):
+            if animation_opts.is_unchanged():
+                # ECharts keeps its own defaults, which differ from AnimationOpts
+                for key in animation_opts.opts:
+                    base_options.pop(key, None)
+        self.options = {
+            "baseOption": {**base_options, "series": [], "timeline": {}},
+            "options": [],
+        }
         self.add_schema()
         self._time_points: types.Sequence = []
 
@@ -162,6 +221,10 @@ class Timeline(Base):
                 "yAxis3D": chart.options.get("yAxis3D"),
                 "zAxis3D": chart.options.get("zAxis3D"),
                 "grid3D": chart.options.get("grid3D"),
+                "geo3D": chart.options.get("geo3D"),
+                "globe": chart.options.get("globe"),
+                "axisPointer": chart.options.get("axisPointer"),
+                "brush": chart.options.get("brush"),
             }
         )
         self.__check_components(chart)
@@ -200,6 +263,9 @@ class Timeline(Base):
         Word clouds with different options are replaced as well, but only without an `id`
         or with another `id` in each frame. ECharts merges series with the same `id`, so
         these keep the options that the next frame leaves out.
+
+        geo3D, globe, axisPointer and brush are replaced if they differ in more than
+        their values. This also needs no `id` or another `id` in each frame.
         """
         base = self.options.get("baseOption")
         # Which of them each frame has, for the parallel axes by name
@@ -242,16 +308,22 @@ class Timeline(Base):
         else:
             replace = []
 
+        added = []
         if self.__has_different_datasets():
             # ECharts would merge a dataset and a reference to it with those of
             # another frame, for example a new datasetIndex with an old datasetId
+            added += ["dataset", "series"]
+        for key in _FRAME_COMPONENTS:
+            structures = [
+                _structure(frame.get(key)) for frame in self.options.get("options")
+            ]
+            if any(structure != structures[0] for structure in structures):
+                added.append(key)
+        if added:
             current = replace or base["timeline"].get("replaceMerge") or []
             if isinstance(current, str):
                 current = [current]
-            replace = [
-                *current,
-                *(key for key in ("dataset", "series") if key not in current),
-            ]
+            replace = [*current, *(key for key in added if key not in current)]
         if not replace:
             return
         base.get("timeline").update(replaceMerge=replace)
@@ -291,12 +363,34 @@ class Timeline(Base):
         first = describe(frames[0])
         return any(describe(frame) != first for frame in frames[1:])
 
+    def __set_frame_backgrounds(self, options: dict):
+        """
+        Give each frame its background, in place.
+
+        ECharts keeps the background of the frame before if a frame has none, so a
+        chart without one gets that of the timeline.
+        """
+        frames = options["options"]
+        if all(frame.get("backgroundColor") is None for frame in frames):
+            return
+        background = options["baseOption"].get("backgroundColor")
+        if background is None and self.theme == ThemeType.WHITE:
+            # The other themes can have a background of their own
+            background = "transparent"
+        if background is not None:
+            for frame in frames:
+                if frame.get("backgroundColor") is None:
+                    frame["backgroundColor"] = background
+
     def get_options(self) -> dict:
         options = super().get_options()
+        self.__set_frame_backgrounds(options)
         replace = options["baseOption"]["timeline"].get("replaceMerge") or []
         if "dataset" in replace:
             for frame in options["options"]:
                 _use_dataset_indices(frame)
+        if "brush" in replace:
+            _hide_brush_buttons(options["options"])
         return options
 
 
@@ -304,6 +398,45 @@ def _as_list(datasets) -> list:
     if datasets is None:
         return []
     return [datasets] if isinstance(datasets, dict) else list(datasets)
+
+
+def _hide_brush_buttons(frames: list):
+    """
+    Hide the brush buttons in the frames without a brush, in place.
+
+    ECharts adds these buttons to the first toolbox of a frame with a brush, and the
+    next frame would keep them. The other features and toolboxes stay as they are.
+    A toolbox or feature written as `JsCode` isn't changed, so it keeps the buttons.
+    """
+    for i, frame in enumerate(frames):
+        if frame.get("brush") not in (None, [], ()):
+            continue
+        toolbox = frame.get("toolbox")
+        if isinstance(toolbox, list) and toolbox:
+            # With IDs, the first toolbox of the other frame can be any of these
+            toolbox = [_without_brush_buttons(item) for item in toolbox]
+        else:
+            toolbox = _without_brush_buttons(toolbox)
+        frames[i] = {**frame, "toolbox": toolbox}
+
+
+def _without_brush_buttons(toolbox):
+    options = _opts_dict(toolbox)
+    feature = None if options is None else _opts_dict(options.get("feature"))
+    if feature is None:
+        return toolbox
+    if feature.get("brush") is None:
+        feature["brush"] = {"type": []}
+    return {**options, "feature": feature}
+
+
+def _opts_dict(value) -> Optional[dict]:
+    """Get a copy of the options, or None if they are something else like `JsCode`"""
+    if isinstance(value, BasicOpts):
+        value = remove_key_with_none_value(value.opts)
+    if not value:
+        return {}
+    return dict(value) if isinstance(value, dict) else None
 
 
 def _use_dataset_indices(frame: dict):
