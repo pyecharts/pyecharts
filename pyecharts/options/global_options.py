@@ -127,6 +127,16 @@ class AriaOpts(BasicOpts):
         }
 
 
+class DefaultAnimationOpts(AnimationOpts):
+    """
+    The default of InitOpts. Copies keep the type, so a Timeline can tell if the
+    options were given.
+    """
+
+    def is_unchanged(self) -> bool:
+        return self.opts == AnimationOpts().opts
+
+
 class InitOpts(BasicOpts):
     def __init__(
         self,
@@ -140,7 +150,7 @@ class InitOpts(BasicOpts):
         bg_color: Union[str, dict] = None,
         is_fill_bg_color: bool = False,
         js_host: str = "",
-        animation_opts: Union[AnimationOpts, dict] = AnimationOpts(),
+        animation_opts: Union[AnimationOpts, dict] = DefaultAnimationOpts(),
         aria_opts: Union[AriaOpts, dict] = AriaOpts(),
     ):
         self.opts: dict = {
