@@ -7,8 +7,9 @@ import numpy as np
 import simplejson as json
 
 from pyecharts import options as opts
-from pyecharts.charts import Map
+from pyecharts.charts import Map, Page, Tab
 from pyecharts.faker import Faker
+from pyecharts.globals import CurrentConfig, NotebookType
 
 
 class TestMapChart(unittest.TestCase):
@@ -289,6 +290,31 @@ class TestMapChart(unittest.TestCase):
             json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
         )
         self.assertNotIn("</script>", arguments)
+
+    def test_map_registers_geo_json_in_notebooks(self):
+        geo_json = {"type": "FeatureCollection", "features": []}
+        first, second = (
+            Map().add_geo_json(geo_json).add("", [("a", 1)], name)
+            for name in ("first", "second")
+        )
+        for notebook_type in (NotebookType.JUPYTER_NOTEBOOK, NotebookType.JUPYTER_LAB):
+            for chart in (
+                Page().add(first, second),
+                Tab().add(first, "1").add(second, "2"),
+            ):
+                with self.subTest(
+                    notebook_type=notebook_type, chart=type(chart)
+                ), patch.object(CurrentConfig, "NOTEBOOK_TYPE", notebook_type):
+                    content = chart.render_notebook().data
+
+                    calls = re.findall(
+                        r'registerMap\("(\w+)", (.+)\);|echarts\.(init)\(', content
+                    )
+                    self.assertEqual(
+                        [name or init for name, _, init in calls],
+                        ["first", "init", "second", "init"],
+                    )
+                    self.assertEqual(json.loads(calls[0][1]), geo_json)
 
     def test_map_geo_json_with_user_containers(self):
         properties = UserDict(name="a", info=UserDict(tags=UserList([1, "b"])))
