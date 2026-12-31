@@ -732,6 +732,10 @@ class TestTimelineCustomMaps(unittest.TestCase):
         def three_d(name: str) -> Map3D:
             return Map3D().add_schema(maptype=name)
 
+        def three_d_series(name: str) -> Map3D:
+            chart = Map3D().add_schema(maptype="world")
+            return chart.add("", [("a", [1, 2, 3])], maptype=name)
+
         def globe(name: str) -> MapGlobe:
             return MapGlobe().add_schema(maptype=name).add("", [("a", 1)], name)
 
@@ -751,6 +755,7 @@ class TestTimelineCustomMaps(unittest.TestCase):
             ("china", custom, built_in),
             ("china", grid, custom),
             ("china", three_d, custom),
+            ("china", three_d_series, custom),
             ("china", globe, custom),
             ("china", two_series, custom),
             ("china", switched, custom),

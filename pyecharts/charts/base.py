@@ -147,8 +147,7 @@ class Base(ChartMixin):
             items = (self.options or {}).get(key) or []
             for item in items if isinstance(items, list) else [items]:
                 names.add(item.get("map"))
-        # Map3D.add() names a map that it doesn't load
-        return names & set(self.js_dependencies.items)
+        return names
 
     def _get_custom_maps(self) -> dict:
         """The custom maps of this chart as JSON, by name"""
