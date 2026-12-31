@@ -22,6 +22,7 @@ from pyecharts.charts import (
     WordCloud,
 )
 from pyecharts.commons.utils import JsCode
+from pyecharts.datasets import EXTRA, FILENAMES
 from pyecharts.faker import Faker
 from pyecharts.globals import CurrentConfig, NotebookType
 
@@ -718,32 +719,52 @@ class TestTimelineCustomMaps(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "custom"):
             timeline.add(self._map("custom", geo_json), "2")
 
-    def test_timeline_refuses_custom_map_with_the_name_of_a_built_in_map(self):
-        built_in = Map().add("", [("a", 1)], "china")
-        custom = self._map("china", _custom_map())
-        grid = Grid().add(
-            Geo().add_schema(maptype="china"), grid_opts=opts.GridOpts()
-        )
-        for first, second in ((built_in, custom), (custom, built_in), (grid, custom)):
-            with self.subTest(first=type(first), second=type(second)):
-                timeline = Timeline().add(first, "1")
+    def test_timeline_refuses_custom_map_with_the_name_of_another_map(self):
+        def built_in(name: str) -> Map:
+            return Map().add("", [("a", 1)], name)
 
-                with self.assertRaisesRegex(ValueError, "china"):
-                    timeline.add(second, "2")
+        def grid(name: str) -> Grid:
+            geo = Geo().add_schema(maptype=name)
+            return Grid().add(geo, grid_opts=opts.GridOpts())
+
+        def custom(name: str) -> Map:
+            return self._map(name, _custom_map())
+
+        for name, first, second in (
+            ("china", built_in, custom),
+            ("china", custom, built_in),
+            ("china", grid, custom),
+            ("from register_files", built_in, custom),
+            ("from register_url", built_in, custom),
+        ):
+            with self.subTest(name=name, first=first, second=second), patch.dict(
+                FILENAMES, {"from register_files": ["my-map", "js"]}
+            ), patch.dict(
+                EXTRA, {"https://a.b/": {"from register_url": ["my-map", "js"]}}
+            ):
+                timeline = Timeline().add(first(name), "1")
+
+                with self.assertRaisesRegex(ValueError, name):
+                    timeline.add(second(name), "2")
 
                 self.assertEqual(len(timeline.options["options"]), 1)
 
-    def test_timeline_accepts_custom_map_with_a_similar_name(self):
-        timeline = (
-            Timeline()
-            .add(Map().add("", [("a", 1)], "china"), "1")
-            .add(self._map("china2", _custom_map()), "2")
-            .add(Map().add("", [("a", 1)], "china2"), "3")
-        )
+    def test_timeline_accepts_custom_map_next_to_a_built_in_map(self):
+        built_in = Map(opts.InitOpts(theme="roma")).add("", [("a", 1)], "china")
+        built_in.render_embed()
+        # "china2" is similar to "china", and "roma" is also a theme
+        for name in ("china2", "roma"):
+            with self.subTest(name=name):
+                timeline = (
+                    Timeline()
+                    .add(built_in, "1")
+                    .add(self._map(name, _custom_map()), "2")
+                    .add(Map().add("", [("a", 1)], name), "3")
+                )
 
-        self.assertEqual(
-            _registered_maps(timeline.render_embed()), [["china2", _custom_map()]]
-        )
+                self.assertEqual(
+                    _registered_maps(timeline.render_embed()), [[name, _custom_map()]]
+                )
 
     def test_timeline_refuses_two_custom_maps_with_the_same_name(self):
         timeline = Timeline().add(self._map("custom", _custom_map(1)), "1")
