@@ -17,6 +17,15 @@ class JsCode:
         return self
 
 
+def unescape_js_code(text: str) -> str:
+    """Replace the JSON strings that hold JsCode with the code itself."""
+    return re.sub(
+        '"--x_x--0_0--(.*?)--x_x--0_0--"',
+        lambda match: re.sub(r'\\(["\\])', r"\1", match.group(1)),
+        text,
+    )
+
+
 class OrderedSet:
     def __init__(self, *args):
         self._values = dict()
