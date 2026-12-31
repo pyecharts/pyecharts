@@ -161,6 +161,10 @@ class Timeline(Base):
                 "yAxis3D": chart.options.get("yAxis3D"),
                 "zAxis3D": chart.options.get("zAxis3D"),
                 "grid3D": chart.options.get("grid3D"),
+                "geo3D": chart.options.get("geo3D"),
+                "globe": chart.options.get("globe"),
+                "axisPointer": chart.options.get("axisPointer"),
+                "brush": chart.options.get("brush"),
             }
         )
         self.__check_components(chart)

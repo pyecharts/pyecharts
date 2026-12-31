@@ -9,6 +9,7 @@ from pyecharts.charts import (
     Calendar,
     Geo,
     Grid,
+    Map3D,
     Parallel,
     Pie,
     Polar,
@@ -621,3 +622,24 @@ class TestTimeLine(unittest.TestCase):
             assert "xAxis3D" in t
             assert "yAxis3D" in t
             assert "zAxis3D" in t
+
+    def test_timeline_keeps_chart_components(self):
+        components = {
+            "axisPointer": opts.AxisPointerOpts(link=[{"xAxisIndex": "all"}]),
+            "brush": opts.BrushOpts(tool_box=["rect"]),
+            "geo3D": {"map": "china"},
+            "globe": {"globeRadius": 100},
+        }
+        timeline = Timeline()
+        for year in ("2025", "2026"):
+            bar = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            bar.options.update(components)
+            timeline.add(bar, year)
+        for frame in timeline.options["options"]:
+            for key, component in components.items():
+                self.assertEqual(component, frame[key])
+
+    def test_timeline_map3d(self):
+        chart = Map3D().add_schema(maptype="china").add("s", [("a", 1)])
+        frame = Timeline().add(chart, "2026").options["options"][0]
+        self.assertEqual(chart.options["geo3D"], frame["geo3D"])
