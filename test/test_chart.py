@@ -263,6 +263,54 @@ class TestChartClass(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertIn("xAxis", content)
 
+    def test_overlap_preserves_shared_palette_and_legend_selection(self):
+        colors = ["navy"]
+        selected = {"Orders": True}
+        legend = opts.LegendOpts(selected_map=selected)
+
+        def orders():
+            return (
+                Bar()
+                .add_xaxis(["Jan"])
+                .add_yaxis("Orders", [3])
+                .set_colors(colors)
+                .set_global_opts(legend_opts=legend)
+            )
+
+        host, independent = orders(), orders()
+        before = independent.dump_options()
+        forecast = (
+            Line()
+            .add_xaxis(["Jan"])
+            .add_yaxis("Forecast", [5], color="orange")
+            .set_global_opts(
+                legend_opts=opts.LegendOpts(selected_map={"Forecast": False})
+            )
+        )
+        host.overlap(forecast)
+        merged = json.loads(host.dump_options())
+        self.assertEqual(merged["color"], ["navy", "orange"])
+        self.assertEqual(
+            merged["legend"][0]["selected"], {"Orders": True, "Forecast": False}
+        )
+        self.assertEqual(selected, {"Orders": True})
+        self.assertEqual(colors, ["navy"])
+        self.assertEqual(independent.dump_options(), before)
+
+    def test_overlap_preserves_custom_legend_data(self):
+        items = [{"name": "Orders", "icon": "rect"}]
+        host = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [3])
+        host.set_global_opts(legend_opts={"data": items})
+        host.overlap(Line().add_xaxis(["Jan"]).add_yaxis("Forecast", [5]))
+
+        self.assertEqual(items, [{"name": "Orders", "icon": "rect"}])
+        self.assertEqual(host.options["legend"][0]["data"], [items[0], "Forecast"])
+
+    def test_overlap_with_tuple_palette(self):
+        host = Bar().add_xaxis(["Jan"]).add_yaxis("Orders", [3]).set_colors(("navy",))
+        host.overlap(Line().add_xaxis(["Jan"]).add_yaxis("Forecast", [5], color="red"))
+        self.assertEqual(host.options["color"], ["navy", "red"])
+
     def test_overlap_keeps_series_options_local_to_each_chart(self):
         line = Line().add_xaxis(["Jan"]).add_yaxis("Forecast", [5])
         original = line.dump_options()

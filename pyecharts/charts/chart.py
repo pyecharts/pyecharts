@@ -133,7 +133,8 @@ class Chart(Base):
         return self
 
     def set_colors(self, colors: Sequence[str]):
-        self.options.update(color=colors)
+        # Adding series and overlapping charts extend the palette in place.
+        self.options.update(color=list(colors) if colors is not None else None)
         return self
 
     def set_series_opts(
@@ -247,8 +248,12 @@ class Chart(Base):
         if isinstance(legend_opts, opts.LegendOpts):
             legend_opts = legend_opts.opts
         for _s in self.options["legend"]:
-            # _s.update(legend_opts)
             _s.update(**{k: v for k, v in legend_opts.items() if v is not None})
+            # Keep mutable legend state local when charts share the same options.
+            if legend_opts.get("selected") is not None:
+                _s["selected"] = dict(legend_opts["selected"])
+            if legend_opts.get("data") is not None:
+                _s["data"] = list(legend_opts["data"])
 
         if xaxis_opts and self.options.get("xAxis", None):
             if isinstance(xaxis_opts, opts.AxisOpts):
