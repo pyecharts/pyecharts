@@ -83,8 +83,10 @@ def merge_like_echarts(base: dict, frames: list):
     """
     Get the components shown after a timeline was opened at the first of these
     frames and moved to the others. ECharts merges components of the same type.
+    Those in `replaceMerge` are only merged if both have the same ID.
     """
     names = ["calendar", "singleAxis", "parallel", "parallelAxis", "series"]
+    names += ["geo3D", "globe", "axisPointer", "brush"]
     shown = {name: [] for name in names}
 
     def merge(option):
@@ -102,7 +104,13 @@ def merge_like_echarts(base: dict, frames: list):
     merge(frames[0])
     for frame in frames[1:]:
         for name in base["timeline"].get("replaceMerge", []):
-            shown[name] = []
+            new = frame.get(name, [])
+            ids = [item.get("id") for item in (new if isinstance(new, list) else [new])]
+            shown[name] = [
+                old
+                for old in shown[name]
+                if old.get("id") is not None and old["id"] in ids
+            ]
         merge(frame)
     return shown
 
@@ -760,6 +768,237 @@ class TestTimeLine(unittest.TestCase):
             assert "xAxis3D" in t
             assert "yAxis3D" in t
             assert "zAxis3D" in t
+
+    def test_timeline_keeps_chart_components(self):
+        components = {
+            "axisPointer": opts.AxisPointerOpts(link=[{"xAxisIndex": "all"}]),
+            "brush": opts.BrushOpts(tool_box=["rect"]),
+            "geo3D": {"map": "china"},
+            "globe": {"globeRadius": 100},
+        }
+        timeline = Timeline()
+        for year in ("2025", "2026"):
+            bar = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            bar.options.update(components)
+            timeline.add(bar, year)
+        for frame in timeline.options["options"]:
+            for key, component in components.items():
+                self.assertEqual(component, frame[key])
+
+    def test_timeline_shows_components_in_their_own_frame_only(self):
+        def bar(**components):
+            chart = Bar().add_xaxis(["a", "b"]).add_yaxis("s", [1, 2])
+            chart.options.update(components)
+            return chart
+
+        charts = {
+            "plain": bar(),
+            "axisPointer": bar(
+                axisPointer=opts.AxisPointerOpts(link=[{"xAxisIndex": "all"}])
+            ),
+            "axisPointer without link": bar(axisPointer=opts.AxisPointerOpts()),
+            "brush": bar(brush=opts.BrushOpts(tool_box=["rect"])),
+            "geo3D": bar(geo3D={"map": "china"}),
+            "globe": bar(globe={"globeRadius": 100}),
+        }
+        names = ["geo3D", "globe", "axisPointer", "brush"]
+        alone = {
+            name: merge_like_echarts({}, [json.loads(chart.dump_options())])
+            for name, chart in charts.items()
+        }
+        for first in charts:
+            for second in charts:
+                timeline = Timeline().add(charts[first], "1").add(charts[second], "2")
+                timeline.add(charts[first], "3")
+                options = json.loads(timeline.dump_options())
+                order = [first, second, first, first]
+                for end in range(1, 5):
+                    with self.subTest(first=first, second=second, end=end):
+                        frames = [options["options"][i] for i in (0, 1, 2, 0)[:end]]
+                        shown = merge_like_echarts(options["baseOption"], frames)
+                        for name in names:
+                            self.assertEqual(alone[order[end - 1]][name], shown[name])
+
+    def test_timeline_replaces_nothing_for_components_with_other_values(self):
+        timeline = Timeline()
+        for name in ("china", "world"):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            chart.options.update(geo3D={"map": name}, brush=opts.BrushOpts())
+            timeline.add(chart, name)
+        base = timeline.options["baseOption"]
+        self.assertNotIn("replaceMerge", base["timeline"])
+
+    def test_timeline_hides_only_the_brush_buttons(self):
+        def bar(brush=None, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        own_button = {"feature": {"brush": {"type": ["clear"]}}}
+        charts = [
+            bar(brush=opts.BrushOpts(tool_box=["rect"])),
+            bar(),
+            bar(toolbox=opts.ToolboxOpts()),
+            bar(toolbox={"feature": {"restore": {}}}),
+            bar(toolbox=own_button),
+        ]
+        timeline = Timeline()
+        for i, chart in enumerate(charts):
+            timeline.add(chart, str(i))
+        dumped = timeline.dump_options()
+        frames = json.loads(dumped)["options"]
+
+        self.assertNotIn("toolbox", frames[0])
+        self.assertEqual({"feature": {"brush": {"type": []}}}, frames[1]["toolbox"])
+        expected = json.loads(charts[2].dump_options())["toolbox"]
+        expected["feature"]["brush"] = {"type": []}
+        self.assertEqual(expected, frames[2]["toolbox"])
+        self.assertEqual(
+            {"restore": {}, "brush": {"type": []}}, frames[3]["toolbox"]["feature"]
+        )
+        self.assertEqual(own_button, frames[4]["toolbox"])
+        # The options of the charts don't change
+        self.assertEqual(dumped, timeline.dump_options())
+        self.assertIsNone(charts[1].options["toolbox"])
+
+        # Without any brush, the toolboxes stay as they are
+        frames = json.loads(
+            Timeline().add(charts[1], "1").add(charts[3], "2").dump_options()
+        )["options"]
+        self.assertNotIn("toolbox", frames[0])
+        self.assertEqual({"restore": {}}, frames[1]["toolbox"]["feature"])
+
+    def test_timeline_hides_the_brush_buttons_for_an_empty_list(self):
+        def bar(brush, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        own_button = {"feature": {"brush": {"type": ["clear"]}}}
+        hidden = {"feature": {"brush": {"type": []}}}
+        for empty in ([], ()):
+            with self.subTest(empty=empty):
+                timeline = Timeline().add(bar(opts.BrushOpts(tool_box=["rect"])), "0")
+                timeline.add(bar(empty), "1").add(bar(empty, own_button), "2")
+                frames = json.loads(timeline.dump_options())["options"]
+                self.assertNotIn("toolbox", frames[0])
+                self.assertEqual(hidden, frames[1]["toolbox"])
+                self.assertEqual(own_button, frames[2]["toolbox"])
+
+    def test_timeline_hides_the_brush_buttons_of_each_toolbox(self):
+        def bar(brush=None, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        save = {"show": True, "feature": {"saveAsImage": {"show": True}}}
+        restore = {"id": "r", "show": True, "feature": {"restore": {"show": True}}}
+        own_button = {"feature": {"brush": {"type": ["clear"]}, "dataZoom": {}}}
+        hidden = {"brush": {"type": []}}
+        for toolboxes in (
+            [save, restore, own_button],
+            (opts.ToolboxOpts(feature=save["feature"]), restore, own_button),
+        ):
+            with self.subTest(type=type(toolboxes).__name__):
+                timeline = Timeline().add(bar(brush=opts.BrushOpts()), "0")
+                timeline.add(bar(toolbox=toolboxes), "1").add(bar(toolbox=[]), "2")
+                frames = json.loads(timeline.dump_options())["options"]
+                first, second, third = frames[1]["toolbox"]
+                self.assertEqual({**save["feature"], **hidden}, first["feature"])
+                self.assertTrue(first["show"])
+                self.assertEqual(
+                    {**restore, "feature": {**restore["feature"], **hidden}}, second
+                )
+                self.assertEqual(own_button, third)
+                self.assertEqual({"feature": hidden}, frames[2]["toolbox"])
+                # The options of the chart don't change
+                self.assertNotIn("brush", save["feature"])
+
+    def test_timeline_keeps_a_toolbox_written_as_js_code(self):
+        def bar(brush=None, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        feature = JsCode("({restore:{show:true}})")
+        restore = {"feature": {"restore": {}}}
+        hidden = {"feature": {"restore": {}, "brush": {"type": []}}}
+        for toolbox, expected in (
+            ({"show": True, "feature": feature}, {"show": True, "feature": feature}),
+            (JsCode("({show:true})"), JsCode("({show:true})")),
+            ([restore, JsCode("({show:true})")], [hidden, JsCode("({show:true})")]),
+        ):
+            with self.subTest(toolbox=toolbox):
+                chart = bar(toolbox=toolbox)
+                timeline = Timeline().add(bar(brush=opts.BrushOpts()), "0")
+                frame = timeline.add(chart, "1").get_options()["options"][1]
+                self.assertEqual(
+                    json.dumps(expected, default=vars),
+                    json.dumps(frame["toolbox"], default=vars),
+                )
+                self.assertIn("show:true", timeline.dump_options())
+
+    def test_timeline_replaces_lists_of_components(self):
+        def bar(brush=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            chart.options.update(brush=brush)
+            return chart
+
+        a, b, c = ({"id": key, "brushType": "rect", "xAxisIndex": 0} for key in "abc")
+        plain = {"brushType": "rect"}
+        for first, second in (
+            ([a, b], [c]),
+            ([a, b], [a]),
+            ([a], [b]),
+            ([a, b], c),
+            ([a, b], None),
+            ([plain, plain], [plain]),
+            ([plain], [a]),
+        ):
+            for charts in ((first, second), (second, first)):
+                with self.subTest(charts=charts):
+                    timeline = Timeline()
+                    for i in (0, 1, 0):
+                        timeline.add(bar(charts[i]), str(len(timeline._time_points)))
+                    options = json.loads(timeline.dump_options())
+                    frames = options["options"]
+                    base = options["baseOption"]
+                    self.assertEqual(["brush"], base["timeline"]["replaceMerge"])
+                    for order in ((0,), (0, 1), (0, 1, 2), (0, 1, 2, 0)):
+                        shown = merge_like_echarts(base, [frames[i] for i in order])
+                        expected = charts[order[-1] % 2] or []
+                        if isinstance(expected, dict):
+                            expected = [expected]
+                        self.assertEqual(expected, shown["brush"])
+
+        # The same components stay, also as a single one instead of a list
+        for first, second in (([a, b], [a, b]), ([a], a), ([plain], plain)):
+            timeline = Timeline().add(bar(first), "0").add(bar(second), "1")
+            self.assertNotIn("replaceMerge", timeline.options["baseOption"]["timeline"])
+
+    def test_timeline_merges_a_brush_with_the_same_id(self):
+        def bar(**brush):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            chart.options.update(brush=brush)
+            return chart
+
+        def shown_brush(first: dict, second: dict) -> dict:
+            timeline = Timeline().add(bar(**first), "0").add(bar(**second), "1")
+            options = json.loads(timeline.dump_options())
+            self.assertEqual(
+                ["brush"], options["baseOption"]["timeline"]["replaceMerge"]
+            )
+            return merge_like_echarts(options["baseOption"], options["options"])["brush"]
+
+        linked = {"id": "a", "brushLink": "all"}
+        # The same ID means the same component, which keeps the other options
+        self.assertEqual([linked], shown_brush(linked, {"id": "a"}))
+        self.assertEqual([{"id": "b"}], shown_brush(linked, {"id": "b"}))
+        self.assertEqual(
+            [{"brushMode": "single"}],
+            shown_brush({"brushLink": "all"}, {"brushMode": "single"}),
+        )
+
+    def test_timeline_map3d(self):
+        chart = Map3D().add_schema(maptype="china").add("s", [("a", 1)])
+        frame = Timeline().add(chart, "2026").options["options"][0]
+        self.assertEqual(chart.options["geo3D"], frame["geo3D"])
 
 
 def _custom_map(size: int = 1) -> dict:
