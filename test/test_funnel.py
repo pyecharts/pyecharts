@@ -8,6 +8,26 @@ from pyecharts.faker import Faker
 
 
 class TestFunnelChart(unittest.TestCase):
+    def test_funnel_shows_items_added_before_rendering(self):
+        items = [opts.FunnelItem("A", 1)]
+        chart = Funnel().add("a", items)
+        items.append(opts.FunnelItem("B", 2))
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(["A", "B"], [item["name"] for item in data])
+
+    def test_funnel_shows_items_added_to_an_empty_list(self):
+        items = []
+        chart = Funnel().add("a", items)
+        items.append(opts.FunnelItem("A", 1))
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(["A"], [item["name"] for item in data])
+
+    def test_funnel_does_not_change_the_given_pairs(self):
+        pairs = [("A", 1), opts.FunnelItem("B", 2)]
+        before = list(pairs)
+        Funnel().add("a", pairs)
+        self.assertEqual(before, pairs)
+
     def test_funnel_dict_items(self):
         item = {"name": "A", "value": 1, "itemStyle": {"color": "red"}}
         chart = Funnel().add("a", [item, ("B", 2), opts.FunnelItem("C", 3)])

@@ -58,7 +58,8 @@ class Funnel(Chart):
         markarea_opts: types.MarkArea = None,
     ):
         self._append_color(color)
-        data = _name_value_items(data_pair)
+        # An empty sequence is kept as well, items can be added to it later
+        data = _name_value_items(data_pair) or data_pair
         names = [item.get("name") for item in data]
         self._extend_unique_legend(name for name in names if name is not None)
 
