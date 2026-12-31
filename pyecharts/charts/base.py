@@ -85,8 +85,8 @@ class Base(ChartMixin):
         self._geo_json: Optional[dict] = None
         # The custom maps of the charts in a Grid or Timeline as JSON, by name
         self._inner_custom_maps: dict = {}
-        # The names of all maps that this chart and the charts in it use
-        self._map_names: set = set()
+        # The names of the maps that these charts drew when they were added
+        self._inner_map_names: set = set()
 
         self.render_options.update(embed_js=bool(_render_opts.get("embed_js")))
         self._render_cache: dict = dict()
@@ -140,9 +140,15 @@ class Base(ChartMixin):
             self, "nb_jupyter_notebook.html", "nb_jupyter_lab.html"
         )
 
-    def _use_map(self, name: str):
-        self.js_dependencies.add(name)
-        self._map_names.add(name)
+    def _get_map_names(self) -> set:
+        """The names of the maps that this chart draws, custom ones included"""
+        names = set(self._inner_map_names)
+        for key in ("geo", "geo3D", "series"):
+            items = (self.options or {}).get(key) or []
+            for item in items if isinstance(items, list) else [items]:
+                names.add(item.get("map"))
+        # Map3D.add() names a map that it doesn't load
+        return names & set(self.js_dependencies.items)
 
     def _get_custom_maps(self) -> dict:
         """The custom maps of this chart as JSON, by name"""
@@ -163,10 +169,11 @@ class Base(ChartMixin):
                     f"There are two different custom maps with the name {name!r}. "
                     "ECharts has one map per name, please rename one of them"
                 )
+        drawn, new = self._get_map_names(), chart._get_map_names()
         for name in {**known, **maps}:
             # A chart that uses the name without a GeoJSON of its own
-            is_used_elsewhere = (name in self._map_names and name not in known) or (
-                name in chart._map_names and name not in maps
+            is_used_elsewhere = (name in drawn and name not in known) or (
+                name in new and name not in maps
             )
             if is_used_elsewhere and _has_map_file(name):
                 raise ValueError(
@@ -175,7 +182,7 @@ class Base(ChartMixin):
                     "name, please rename the custom map"
                 )
         known.update(maps)
-        self._map_names |= chart._map_names
+        self._inner_map_names |= new
 
     @property
     def _custom_map_contents(self) -> list:

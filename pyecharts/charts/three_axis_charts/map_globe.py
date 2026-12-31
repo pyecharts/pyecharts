@@ -25,7 +25,7 @@ class MapGlobe(Chart3D, MapMixin):
         super().__init__(init_opts, render_opts)
 
     def add_schema(self, maptype: str = "china"):
-        self._use_map(maptype)
+        self.js_dependencies.add(maptype)
         return self
 
     def render(
