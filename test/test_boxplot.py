@@ -1,5 +1,11 @@
 import unittest
+from decimal import Decimal, FloatOperation, localcontext
 from unittest.mock import patch
+
+try:
+    import numpy as np
+except ImportError:  # pragma: no cover
+    np = None
 
 from pyecharts import options as opts
 from pyecharts.charts import Boxplot
@@ -13,6 +19,62 @@ class TestBoxplotChart(unittest.TestCase):
                 self.assertEqual(
                     Boxplot.prepare_data([missing, [1, 2, 3]]),
                     [[], [1, 1, 2, 3, 3]],
+                )
+
+    def test_prepare_data_decimal_quartiles(self):
+        sample = list(map(Decimal, ["0.1", "0.2", "0.3", "0.4"]))
+        expected = list(map(Decimal, ["0.1", "0.125", "0.25", "0.375", "0.4"]))
+        self.assertEqual(Boxplot.prepare_data([sample]), [expected])
+        with localcontext() as ctx:
+            ctx.traps[FloatOperation] = True
+            self.assertEqual(Boxplot.prepare_data([sample]), [expected])
+
+    def test_prepare_data_nonfinite_decimals_keep_groups_aligned(self):
+        for sample in (
+            [Decimal("-Infinity"), Decimal("Infinity")],
+            [Decimal("Infinity")],
+            [Decimal("NaN"), Decimal("1")],
+            [Decimal("sNaN")],
+        ):
+            with self.subTest(sample=sample):
+                self.assertEqual(
+                    Boxplot.prepare_data([sample, [1, 2, 3]]),
+                    [[], [1, 1, 2, 3, 3]],
+                )
+
+    def test_prepare_data_nonfinite_floats_keep_groups_aligned(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    Boxplot.prepare_data([[4, value, 1, 3, 2], [1, 2, 3]]),
+                    [[], [1, 1, 2, 3, 3]],
+                )
+
+    @unittest.skipIf(np is None, "NumPy is not installed")
+    def test_prepare_data_nonfinite_numpy_floats_keep_groups_aligned(self):
+        sample = [11, np.float32("nan"), 9, 8, 7, 6, 5, 4, 3, 2, 1]
+        self.assertEqual(
+            Boxplot.prepare_data([sample, [1, 2, 3]]),
+            [[], [1, 1, 2, 3, 3]],
+        )
+        for dtype in (np.float16, np.float32, np.float64, np.longdouble):
+            for value in ("nan", "inf", "-inf"):
+                with self.subTest(dtype=dtype.__name__, value=value):
+                    self.assertEqual(
+                        Boxplot.prepare_data(
+                            [[1, 2, 3], [4, dtype(value), 1, 3, 2], [1, 2, 3]]
+                        ),
+                        [[1, 1, 2, 3, 3], [], [1, 1, 2, 3, 3]],
+                    )
+
+    @unittest.skipIf(np is None, "NumPy is not installed")
+    def test_prepare_data_finite_numpy_values(self):
+        for dtype in (np.float16, np.float32, np.float64, np.longdouble, np.int64):
+            with self.subTest(dtype=dtype.__name__):
+                sample = [dtype(v) for v in (2, 7, 4, 6)]
+                self.assertEqual(
+                    Boxplot.prepare_data([sample]),
+                    [[2, 2.5, 5, 6.75, 7]],
                 )
 
     def test_prepare_data_short_samples(self):

@@ -573,6 +573,10 @@ class TitleOpts(BasicOpts):
         ]
 
 
+# Tells a percentage that was left out from an explicit 20 or 80
+_DEFAULT_PERCENT = object()
+
+
 class DataZoomOpts(BasicOpts):
     def __init__(
         self,
@@ -582,8 +586,8 @@ class DataZoomOpts(BasicOpts):
         is_realtime: bool = True,
         is_show_detail: bool = True,
         is_show_data_shadow: bool = True,
-        range_start: Union[Numeric, None] = 20,
-        range_end: Union[Numeric, None] = 80,
+        range_start: Union[Numeric, None] = _DEFAULT_PERCENT,
+        range_end: Union[Numeric, None] = _DEFAULT_PERCENT,
         start_value: Union[int, str, None] = None,
         end_value: Union[int, str, None] = None,
         min_span: Union[int, None] = None,
@@ -617,6 +621,17 @@ class DataZoomOpts(BasicOpts):
         matrix_index: Optional[Numeric] = None,
         matrix_id: Optional[Numeric] = None,
     ):
+        # The window is 20 to 80 percent by default. ECharts ignores startValue when
+        # start is set, and endValue when end is set, so a default percentage is not
+        # sent next to a value, unless range_mode asks for a percentage on that side.
+        start_mode, end_mode = [*(range_mode or ()), None, None][:2]
+        if range_start is _DEFAULT_PERCENT:
+            by_value = start_value is not None and start_mode != "percent"
+            range_start = None if by_value else 20
+        if range_end is _DEFAULT_PERCENT:
+            by_value = end_value is not None and end_mode != "percent"
+            range_end = None if by_value else 80
+
         self.opts: dict = {
             "show": is_show,
             "type": type_,
@@ -841,10 +856,13 @@ class VisualMapOpts(BasicOpts):
                 opacity=range_opacity,
             )
 
-        if is_piecewise and item_width == 0 and item_height == 0:
-            item_width, item_height = 20, 14
-        elif item_width == 0 and item_height == 0:
-            item_width, item_height = 20, 140
+        # 0 stands for "not given". Fill in each side by itself: ECharts draws
+        # nothing when the other one stays 0. None is kept, so that a theme can
+        # set the size.
+        if item_width == 0:
+            item_width = 20
+        if item_height == 0:
+            item_height = 14 if is_piecewise else 140
 
         self.opts: dict = {
             "show": is_show,
@@ -1089,8 +1107,9 @@ class AxisOpts(BasicOpts):
             "minorSplitLine": minor_split_line_opts,
         }
 
-        if animation_opts:
-            self.opts.update(**animation_opts.opts)
+        if isinstance(animation_opts, AnimationOpts):
+            animation_opts = animation_opts.opts
+        self.opts.update(animation_opts or {})
 
 
 class GridOuterOpts(BasicOpts):
@@ -1340,8 +1359,8 @@ class ParallelAxisOpts(BasicOpts):
         name: Optional[str] = None,
         data: Sequence = None,
         type_: Optional[str] = None,
-        name_location: str = "end",
-        name_gap: Numeric = 15,
+        name_location: Optional[str] = None,
+        name_gap: Optional[Numeric] = None,
         name_rotate: Optional[int] = None,
         is_inverse: bool = False,
         min_: Union[str, Numeric, None] = None,
@@ -1362,9 +1381,9 @@ class ParallelAxisOpts(BasicOpts):
             "name": name,
             "data": data,
             "type": type_,
-            "name_location": name_location,
-            "name_gap": name_gap,
-            "name_rotate": name_rotate,
+            "nameLocation": name_location,
+            "nameGap": name_gap,
+            "nameRotate": name_rotate,
             "inverse": is_inverse,
             "min": min_,
             "max": max_,

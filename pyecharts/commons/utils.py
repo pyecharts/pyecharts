@@ -1,4 +1,9 @@
 import re
+import sys
+from collections import UserDict, UserList, UserString
+from numbers import Real
+
+from jinja2.utils import htmlsafe_json_dumps
 
 from ..datasets import EXTRA, FILENAMES
 
@@ -10,6 +15,15 @@ class JsCode:
     def replace(self, pattern: str, repl: str):
         self.js_code = re.sub(pattern, repl, self.js_code)
         return self
+
+
+def unescape_js_code(text: str) -> str:
+    """Replace the JSON strings that hold JsCode with the code itself."""
+    return re.sub(
+        '"--x_x--0_0--(.*?)--x_x--0_0--"',
+        lambda match: re.sub(r'\\(["\\])', r"\1", match.group(1)),
+        text,
+    )
 
 
 class OrderedSet:
@@ -67,6 +81,28 @@ def replace_placeholder_with_quotes(html: str) -> str:
 #     return (obj,)  # tuple
 
 
+# The kinds of NumPy scalars that are ordinary JSON numbers or booleans
+_NUMPY_KINDS = {"b": bool, "i": int, "u": int, "f": float}
+
+
+def _unwrap(value):
+    if isinstance(value, (UserDict, UserList, UserString)):
+        return value.data
+    # Not .item(): it returns a long double as a long double again. Whoever
+    # passes a NumPy scalar has imported NumPy, so it is not a dependency.
+    numpy = sys.modules.get("numpy")
+    if numpy is not None and isinstance(value, numpy.generic):
+        convert = _NUMPY_KINDS.get(value.dtype.kind)
+        if convert is not None:
+            return convert(value)
+    raise TypeError(f"Object of type {type(value).__name__} is not JSON serializable")
+
+
+def dump_geo_json(geo_json) -> str:
+    """Dump a custom map as JSON that is safe inside a script tag."""
+    return htmlsafe_json_dumps(geo_json, default=_unwrap)
+
+
 def _expand(dict_generator):
     return dict(list(dict_generator))
 
@@ -104,6 +140,26 @@ def _clean_array(myarray):
 
         else:
             yield value
+
+
+def _axis_id_key(axis_id) -> str:
+    # JavaScript has one number type, so 7.0 becomes "7". Strings stay as they are.
+    if isinstance(axis_id, Real) and axis_id == axis_id // 1:
+        return str(int(axis_id))
+    return str(axis_id)
+
+
+def find_axis_index(axes, axis_id):
+    """Index of the axis with this ID. ECharts compares IDs as strings, so 7 is "7"."""
+    if axis_id is None:
+        return None
+    key = _axis_id_key(axis_id)
+    for index, axis in enumerate(axes):
+        if not isinstance(axis, dict) or axis.get("id") is None:
+            continue
+        if _axis_id_key(axis["id"]) == key:
+            return index
+    return None
 
 
 def remove_key_with_none_value(incoming_dict):

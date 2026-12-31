@@ -1,7 +1,17 @@
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
+from ...commons.utils import find_axis_index
 from ...globals import ChartType
+from .scatter import _IndexedScatterData
+
+
+def _pair_effectscatter_data(
+    x_axis: types.Sequence, y_axis: types.Sequence
+) -> types.Sequence:
+    if len(x_axis) == 0:
+        return y_axis
+    return [list(z) for z in zip(x_axis, y_axis)]
 
 
 class EffectScatter(RectChart):
@@ -55,10 +65,34 @@ class EffectScatter(RectChart):
         self._append_color(color)
         self._append_legend(series_name)
 
-        if all([isinstance(d, opts.EffectScatterItem) for d in y_axis]):
+        x_axis = getattr(self, "_xaxis_data", [])
+        first_item = y_axis[0] if len(y_axis) > 0 else None
+        has_full_rows = isinstance(first_item, (list, tuple)) and len(first_item) >= 2
+        if len(y_axis) == 0 or all(
+            isinstance(d, (opts.EffectScatterItem, dict)) for d in y_axis
+        ):
             y_axis = y_axis
-        else:
-            y_axis = [list(z) for z in zip(self._xaxis_data, y_axis)]
+        elif not (len(x_axis) == 0 and has_full_rows):
+            axes = self.options.get("xAxis") or []
+            resolved_xaxis_index = xaxis_index
+            if resolved_xaxis_index is None and xaxis_id is not None:
+                resolved_xaxis_index = find_axis_index(axes, xaxis_id)
+            is_valid_index = isinstance(resolved_xaxis_index, int) and not isinstance(
+                resolved_xaxis_index, bool
+            )
+            indexed = is_valid_index and resolved_xaxis_index > 0
+            if is_valid_index and 0 <= resolved_xaxis_index < len(axes):
+                axis = axes[resolved_xaxis_index]
+                if axis is not None:
+                    data = axis.get("data")
+                    if data is not None:
+                        x_axis = data
+            if indexed or (xaxis_index is None and xaxis_id is not None):
+                y_axis = _IndexedScatterData(
+                    x_axis, y_axis, pair_fn=_pair_effectscatter_data
+                )
+            else:
+                y_axis = _pair_effectscatter_data(x_axis, y_axis)
 
         self.options.get("series").append(
             {

@@ -227,6 +227,47 @@ class TestGlobalOptions(unittest.TestCase):
         }
         self.assertEqual(inside_expected, remove_key_with_none_value(option_1.opts))
 
+    def test_data_zoom_values_replace_the_default_range(self):
+        option = DataZoomOpts(start_value="2024-03-01", end_value="2024-03-31").opts
+        self.assertEqual(option["startValue"], "2024-03-01")
+        self.assertEqual(option["endValue"], "2024-03-31")
+        self.assertIsNone(option["start"])
+        self.assertIsNone(option["end"])
+
+    def test_data_zoom_with_one_value_keeps_the_other_default(self):
+        option = DataZoomOpts(start_value=0).opts
+        self.assertIsNone(option["start"])
+        self.assertEqual(option["end"], 80)
+        option = DataZoomOpts(end_value=0).opts
+        self.assertEqual(option["start"], 20)
+        self.assertIsNone(option["end"])
+
+    def test_data_zoom_keeps_an_explicit_range_next_to_values(self):
+        for start, end in [(0, 100), (20, 80), (None, 80), (20, None), (None, None)]:
+            option = DataZoomOpts(
+                range_start=start, range_end=end, start_value=3, end_value=5
+            ).opts
+            self.assertEqual((option["start"], option["end"]), (start, end))
+            self.assertEqual((option["startValue"], option["endValue"]), (3, 5))
+
+    def test_data_zoom_range_mode_picks_percent_or_value_for_each_side(self):
+        for mode, expected in [
+            (["percent", "percent"], (20, 80)),
+            (["percent", "value"], (20, None)),
+            (["value", "percent"], (None, 80)),
+            (["value", "value"], (None, None)),
+        ]:
+            option = DataZoomOpts(start_value=0, end_value=5, range_mode=mode).opts
+            self.assertEqual((option["start"], option["end"]), expected)
+            self.assertEqual(option["rangeMode"], mode)
+
+    def test_data_zoom_default_range_without_values(self):
+        for mode in (None, ["percent", "percent"], ["value", "value"]):
+            option = DataZoomOpts(range_mode=mode).opts
+            self.assertEqual((option["start"], option["end"]), (20, 80))
+        option = DataZoomOpts(range_start=None, range_end=None).opts
+        self.assertEqual((option["start"], option["end"]), (None, None))
+
     def test_legend_options_remove_none(self):
         option = LegendOpts()
         expected = {
@@ -273,6 +314,48 @@ class TestGlobalOptions(unittest.TestCase):
             "borderWidth": 0,
         }
         self.assertEqual(expected, remove_key_with_none_value(option.opts))
+
+    def test_visual_map_item_size(self):
+        for is_piecewise, sizes, expected in (
+            (False, {}, (20, 140)),
+            (False, {"item_width": 30}, (30, 140)),
+            (False, {"item_height": 200}, (20, 200)),
+            (True, {}, (20, 14)),
+            (True, {"item_width": 30}, (30, 14)),
+            (True, {"item_height": 20}, (20, 20)),
+            (True, {"item_width": 30, "item_height": 20}, (30, 20)),
+        ):
+            with self.subTest(is_piecewise=is_piecewise, sizes=sizes):
+                option = VisualMapOpts(is_piecewise=is_piecewise, **sizes).opts
+                self.assertEqual(
+                    (option["itemWidth"], option["itemHeight"]), expected
+                )
+
+    def test_visual_map_item_size_none_is_left_to_the_theme(self):
+        for is_piecewise, height in ((False, 140), (True, 14)):
+            for item_width, item_height, expected in (
+                (None, None, {}),
+                (None, 80, {"itemHeight": 80}),
+                (30, None, {"itemWidth": 30}),
+                (None, 0, {"itemHeight": height}),
+                (0, None, {"itemWidth": 20}),
+            ):
+                with self.subTest(
+                    is_piecewise=is_piecewise,
+                    item_width=item_width,
+                    item_height=item_height,
+                ):
+                    option = remove_key_with_none_value(
+                        VisualMapOpts(
+                            is_piecewise=is_piecewise,
+                            item_width=item_width,
+                            item_height=item_height,
+                        ).opts
+                    )
+                    sizes = {
+                        k: option[k] for k in ("itemWidth", "itemHeight") if k in option
+                    }
+                    self.assertEqual(sizes, expected)
 
     def test_visual_map_continuous_options(self):
         option = VisualMapOpts(
@@ -321,8 +404,6 @@ class TestGlobalOptions(unittest.TestCase):
             "dim": 1,
             "parallelIndex": 0,
             "realtime": True,
-            "name_location": "end",
-            "name_gap": 15,
             "inverse": False,
             "scale": False,
             "logBase": 10,

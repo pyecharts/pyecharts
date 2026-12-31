@@ -1,4 +1,5 @@
 import base64
+import json
 import os
 import re
 import shutil
@@ -11,6 +12,7 @@ from unittest.mock import patch
 from pyecharts import options as opts
 from pyecharts.charts import WordCloud
 from pyecharts.exceptions import WordCloudMaskImageException
+from pyecharts.options import TextStyleOpts
 
 words = [
     ("Sam S Club", 10000),
@@ -69,6 +71,46 @@ class TestWordcloudChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_wordcloud_word_gap(self):
+        # 8 is the default of echarts-wordcloud
+        c = WordCloud().add("", words)
+        self.assertEqual(c.options.get("series")[0]["gridSize"], 8)
+        for word_gap in (4, 20):
+            c = WordCloud().add("", words, word_gap=word_gap)
+            self.assertEqual(c.options.get("series")[0]["gridSize"], word_gap)
+
+    def _series(self, **kwargs):
+        c = WordCloud().add("", words, **kwargs)
+        return json.loads(c.dump_options_with_quotes())["series"][0]
+
+    def test_wordcloud_textstyle_opts(self):
+        style = {"fontFamily": "Courier New", "fontWeight": "bold"}
+        for textstyle_opts in (
+            TextStyleOpts(font_family="Courier New", font_weight="bold"),
+            style,
+        ):
+            series = self._series(textstyle_opts=textstyle_opts)
+            # echarts-wordcloud 2 reads the style directly, not from "normal"
+            self.assertNotIn("normal", series["textStyle"])
+            self.assertEqual(style, {k: series["textStyle"][k] for k in style})
+            self.assertIn("rgb(", series["data"][0]["textStyle"]["color"])
+        self.assertNotIn("textStyle", self._series())
+
+    def test_wordcloud_text_color(self):
+        for textstyle_opts in (TextStyleOpts(color="red"), {"color": "red"}):
+            series = self._series(textstyle_opts=textstyle_opts)
+            self.assertEqual("red", series["textStyle"]["color"])
+            # No random colors, they would take precedence
+            for item in series["data"]:
+                self.assertNotIn("textStyle", item)
+
+    def test_wordcloud_emphasis_shadow(self):
+        series = self._series(emphasis_shadow_blur=10, emphasis_shadow_color="#333")
+        self.assertEqual(
+            {"textStyle": {"textShadowBlur": 10, "textShadowColor": "#333"}},
+            series["emphasis"],
+        )
 
     def test_wordcloud_error_url(self):
         try:

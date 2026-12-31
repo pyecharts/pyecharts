@@ -6,12 +6,27 @@ import simplejson as json
 from jinja2 import Environment
 
 from ..commons import utils
+from ..datasets import EXTRA, FILENAMES, NO_MAPS
 from ..globals import CurrentConfig, Locale, RenderType, ThemeType, DefaultLocale
 from ..options import InitOpts, RenderOpts
 from ..options.series_options import BasicOpts, AnimationOpts
 from ..render import engine
 from ..types import Optional, Sequence, Union
 from .mixins import ChartMixin
+
+
+def _is_same_json(first: str, second: str) -> bool:
+    # Neither the order of the keys nor 1 instead of 1.0 makes a difference.
+    # NaN isn't equal to itself, so it is compared as text.
+    return first == second or json.loads(first, parse_constant=str) == json.loads(
+        second, parse_constant=str
+    )
+
+
+def _has_map_file(name: str) -> bool:
+    # .get() instead of [name] or `in`, which also find similar names
+    is_registered = FILENAMES.get(name) not in (None, NO_MAPS.get(name))
+    return is_registered or any(name in files for files in EXTRA.values())
 
 
 class Base(ChartMixin):
@@ -68,6 +83,10 @@ class Base(ChartMixin):
         self._is_geo_chart: bool = False
         self._geo_json_name: Optional[str] = None
         self._geo_json: Optional[dict] = None
+        # The custom maps of the charts in a Grid or Timeline as JSON, by name
+        self._inner_custom_maps: dict = {}
+        # The names of the maps that these charts drew when they were added
+        self._inner_map_names: set = set()
 
         self.render_options.update(embed_js=bool(_render_opts.get("embed_js")))
         self._render_cache: dict = dict()
@@ -80,12 +99,15 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return utils.remove_key_with_none_value(self.options)
+        return _bind_lines_to_xaxis(
+            utils.remove_key_with_none_value(self.options)
+        )
 
     def dump_options(self) -> str:
-        return utils.replace_placeholder(
-            json.dumps(self.get_options(), indent=4, default=default, ignore_nan=True)
+        contents = json.dumps(
+            self.get_options(), indent=4, default=default, ignore_nan=True
         )
+        return utils.replace_placeholder(utils.unescape_js_code(contents))
 
     def dump_options_with_quotes(self) -> str:
         return utils.replace_placeholder_with_quotes(
@@ -118,6 +140,53 @@ class Base(ChartMixin):
             self, "nb_jupyter_notebook.html", "nb_jupyter_lab.html"
         )
 
+    def _get_map_names(self) -> set:
+        """The names of the maps that this chart draws, custom ones included"""
+        names = set(self._inner_map_names)
+        for key in ("geo", "geo3D", "series"):
+            items = (self.options or {}).get(key) or []
+            for item in items if isinstance(items, list) else [items]:
+                names.add(item.get("map"))
+        return names
+
+    def _get_custom_maps(self) -> dict:
+        """The custom maps of this chart as JSON, by name"""
+        maps = dict(self._inner_custom_maps)
+        if self._geo_json_name and self._geo_json:
+            maps[self._geo_json_name] = utils.dump_geo_json(self._geo_json)
+        return maps
+
+    def _add_custom_maps(self, chart: "Base"):
+        """
+        Take over the custom maps of a chart that becomes a part of this one.
+        They are kept as JSON, so later changes of the caller's data don't count.
+        """
+        known, maps = self._inner_custom_maps, chart._get_custom_maps()
+        for name in known.keys() & maps.keys():
+            if not _is_same_json(known[name], maps[name]):
+                raise ValueError(
+                    f"There are two different custom maps with the name {name!r}. "
+                    "ECharts has one map per name, please rename one of them"
+                )
+        drawn, new = self._get_map_names(), chart._get_map_names()
+        for name in {**known, **maps}:
+            # A chart that uses the name without a GeoJSON of its own
+            is_used_elsewhere = (name in drawn and name not in known) or (
+                name in new and name not in maps
+            )
+            if is_used_elsewhere and _has_map_file(name):
+                raise ValueError(
+                    f"The custom map {name!r} has the same name as a built-in or "
+                    "registered map that is used here too. ECharts has one map per "
+                    "name, please rename the custom map"
+                )
+        known.update(maps)
+        self._inner_map_names |= new
+
+    @property
+    def _custom_map_contents(self) -> list:
+        return list(self._get_custom_maps().items())
+
     def _use_theme(self):
         if self.theme not in ThemeType.BUILTIN_THEMES:
             self.js_dependencies.add(self.theme)
@@ -131,6 +200,40 @@ class Base(ChartMixin):
             self._render_cache[
                 "javascript"
             ] = self.load_javascript().load_javascript_contents()
+
+
+def _bind_lines_to_xaxis(options: dict) -> dict:
+    """
+    Write the axis index of lines that only have an `xAxisId`. ECharts fails to
+    draw an unknown ID, which gets the first axis. In a Timeline, the index of
+    another frame would take precedence over the ID. The options of the chart keep
+    only the ID, as Overlap or Grid can still add the axis later.
+    """
+    if not isinstance(options, dict):
+        return options
+    result = dict(options)
+    # Timeline keeps the options of its charts one level deeper.
+    if isinstance(options.get("baseOption"), dict):
+        result["baseOption"] = _bind_lines_to_xaxis(options["baseOption"])
+        result["options"] = [
+            _bind_lines_to_xaxis(frame) for frame in options.get("options") or []
+        ]
+        return result
+    axes, series = options.get("xAxis"), options.get("series")
+    if not axes or not isinstance(series, list):
+        return result
+    axes = axes if isinstance(axes, list) else [axes]
+
+    def bind(item):
+        if not isinstance(item, dict) or item.get("type") != "line":
+            return item
+        if item.get("xAxisId") is None or item.get("xAxisIndex") is not None:
+            return item
+        index = utils.find_axis_index(axes, item["xAxisId"])
+        return {**item, "xAxisIndex": index or 0}
+
+    result["series"] = [bind(item) for item in series]
+    return result
 
 
 def default(o):

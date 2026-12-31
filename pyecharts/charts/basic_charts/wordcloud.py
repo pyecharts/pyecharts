@@ -82,7 +82,7 @@ class WordCloud(Chart):
         *,
         shape: str = "circle",
         mask_image: types.Optional[str] = None,
-        word_gap: types.Numeric = 20,
+        word_gap: types.Numeric = 8,
         word_size_range: types.Optional[types.Sequence] = None,
         rotate_step: types.Numeric = 45,
         pos_left: types.Optional[str] = None,
@@ -98,9 +98,17 @@ class WordCloud(Chart):
         emphasis_shadow_blur: types.Optional[types.Numeric] = None,
         emphasis_shadow_color: types.Optional[str] = None,
     ):
+        text_style = textstyle_opts or {}
+        if isinstance(text_style, opts.TextStyleOpts):
+            text_style = text_style.opts
+
         data = []
         for n, v in data_pair:
-            data.append({"name": n, "value": v, "textStyle": {"color": gen_color()}})
+            item = {"name": n, "value": v}
+            # The color of a word takes precedence over the one in textstyle_opts
+            if text_style.get("color") is None:
+                item["textStyle"] = {"color": gen_color()}
+            data.append(item)
 
         word_size_range = word_size_range or (12, 60)
 
@@ -123,7 +131,7 @@ class WordCloud(Chart):
                 "maskImage": mask_image,
                 "rotationRange": [_rmin, _rmax],
                 "rotationStep": rotate_step,
-                "girdSize": word_gap,
+                "gridSize": word_gap,
                 "sizeRange": word_size_range,
                 "data": data,
                 "tooltip": tooltip_opts,
@@ -135,11 +143,11 @@ class WordCloud(Chart):
                 "width": width,
                 "height": height,
                 "drawOutOfBound": is_draw_out_of_bound,
-                "textStyle": {
-                    "normal": textstyle_opts,
-                    "emphasis": {
-                        "shadowBlur": emphasis_shadow_blur,
-                        "shadowColor": emphasis_shadow_color,
+                "textStyle": textstyle_opts,
+                "emphasis": {
+                    "textStyle": {
+                        "textShadowBlur": emphasis_shadow_blur,
+                        "textShadowColor": emphasis_shadow_color,
                     },
                 },
             }

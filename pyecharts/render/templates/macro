@@ -1,40 +1,16 @@
+{%- macro register_custom_maps(c) -%}
+    {% for name, geo_json in c._custom_map_contents %}
+        echarts.registerMap({{ name | tojson }}, {{ geo_json }});
+    {% endfor %}
+{%- endmacro %}
+
 {%- macro render_chart_content(c) -%}
     <div id="{{ c.chart_id }}" class="chart-container" style="width:{{ c.width }}; height:{{ c.height }}; {{ c.horizontal_center }}"></div>
-    {% if c._geo_json_name and c._geo_json %}
-    <script>
-        (function (root, factory) {
-            if (typeof define === 'function' && define.amd) {
-                // AMD. Register as an anonymous module.
-                define(['exports', 'echarts'], factory);
-            } else if (typeof exports === 'object' && typeof exports.nodeName !== 'string') {
-                // CommonJS
-                factory(exports, require('echarts'));
-            } else {
-                // Browser globals
-                factory({}, root.echarts);
-            }
-        }(this, function (exports, echarts) {
-            var log = function (msg) {
-                if (typeof console !== 'undefined') {
-                    console && console.error && console.error(msg);
-                }
-            }
-            if (!echarts) {
-                log('ECharts is not Loaded');
-                return;
-            }
-            if (!echarts.registerMap) {
-                log('ECharts Map is not loaded')
-                return;
-            }
-            echarts.registerMap('{{ c._geo_json_name }}', {{ c._geo_json }});
-        }));
-    </script>
-    {% endif %}
     <script>
         {% if c._is_tab_chart %}
             document.getElementById('{{ c.chart_id }}').style.width = document.getElementById('{{ c.chart_id }}').parentNode.clientWidth + 'px';
         {% endif %}
+        {{ register_custom_maps(c) }}
         var chart_{{ c.chart_id }} = echarts.init(
             document.getElementById('{{ c.chart_id }}'), '{{ c.theme }}', {renderer: '{{ c.renderer }}', locale: '{{ c.locale }}'});
         {% for js in c.js_functions.items %}
@@ -101,6 +77,7 @@
         require([{{ libraries | join(', ') }}], function(echarts) {
         {% for c in charts %}
             {% if c._component_type not in ("table", "image") %}
+                {{ register_custom_maps(c) }}
                 var chart_{{ c.chart_id }} = echarts.init(
                     document.getElementById('{{ c.chart_id }}'), '{{ c.theme }}', {renderer: '{{ c.renderer }}', locale: '{{ c.locale }}'});
                 {% for js in c.js_functions.items %}

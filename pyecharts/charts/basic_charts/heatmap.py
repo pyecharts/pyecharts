@@ -1,7 +1,12 @@
+from copy import deepcopy
+from functools import wraps
+from numbers import Real
+
 from ... import options as opts
 from ... import types
 from ...charts.chart import RectChart
 from ...globals import ChartType
+from .scatter import _same_data
 
 
 class HeatMap(RectChart):
@@ -19,7 +24,64 @@ class HeatMap(RectChart):
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
+        self._yaxis_bindings = []
+        self._original_yaxis_data = {}
+        self._automatic_yaxis_data = {}
         self.set_global_opts(visualmap_opts=opts.VisualMapOpts(orient="horizontal"))
+
+    @wraps(RectChart.set_global_opts)
+    def set_global_opts(self, *args, **kwargs):
+        # ECharts throws an error for a heatmap without a visualMap, so keep the
+        # one the chart has when no other is given.
+        visualmap_opts = self.options.get("visualMap")
+        super().set_global_opts(*args, **kwargs)
+        if self.options.get("visualMap") is None:
+            self.options.update(visualMap=visualmap_opts)
+        return self
+
+    @staticmethod
+    def _local_yaxis_index(axes, index, axis_id, offset=0):
+        if axis_id is not None:
+            for pos, axis in enumerate(axes):
+                if axis.get("id") == axis_id:
+                    return pos
+        elif isinstance(index, Real) and not isinstance(index, bool):
+            if offset <= index < offset + len(axes) and index == int(index):
+                return int(index) - offset
+        return 0 if offset == 0 else None
+
+    def _bind_grid_yaxes(self, axes, offset):
+        # Only undo automatic assignments. Explicit edits to axis options win,
+        # including in-place edits to individual labels.
+        edited = {
+            pos
+            for pos, data in self._automatic_yaxis_data.items()
+            if pos >= len(axes) or not _same_data(axes[pos].get("data"), data)
+        }
+        for pos, original in self._original_yaxis_data.items():
+            if pos in edited:
+                continue
+            if "data" in original:
+                axes[pos]["data"] = original["data"]
+            else:
+                axes[pos].pop("data", None)
+
+        # Read the series as it stands now, even after reordering or removal.
+        labels = {id(series): data for series, data in self._yaxis_bindings}
+        for series in self.options["series"]:
+            if id(series) not in labels:
+                continue
+            pos = self._local_yaxis_index(
+                axes, series.get("yAxisIndex"), series.get("yAxisId"), offset
+            )
+            if pos is not None and pos not in edited:
+                axes[pos]["data"] = labels[id(series)]
+
+        # Grid axes are shallow copies. Keep edits local to this Grid, including
+        # nested labels restored from an original axis or a series snapshot.
+        for axis in axes:
+            if "data" in axis:
+                axis["data"] = deepcopy(axis["data"])
 
     def add_yaxis(
         self,
@@ -58,7 +120,18 @@ class HeatMap(RectChart):
         encode: types.Union[types.JSFunc, dict, None] = None,
     ):
         self._append_legend(series_name)
-        self.options.get("yAxis")[0].update(data=yaxis_data)
+        # Grid can resolve global axis indices only after earlier charts are added.
+        axes = self.options["yAxis"]
+        pos = self._local_yaxis_index(axes, yaxis_index, yaxis_id)
+        if pos not in self._original_yaxis_data:
+            self._original_yaxis_data[pos] = (
+                {"data": axes[pos]["data"]} if "data" in axes[pos] else {}
+            )
+        for index, axis in enumerate(axes):
+            if index == pos or index not in self._automatic_yaxis_data:
+                data = yaxis_data if index == pos else axis.get("data")
+                self._automatic_yaxis_data[index] = deepcopy(data)
+        axes[pos]["data"] = yaxis_data
         self.options.get("series").append(
             {
                 "type": ChartType.HEATMAP,
@@ -94,5 +167,8 @@ class HeatMap(RectChart):
                 "z": z,
                 "encode": encode,
             }
+        )
+        self._yaxis_bindings.append(
+            (self.options["series"][-1], self._automatic_yaxis_data[pos])
         )
         return self
