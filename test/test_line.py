@@ -432,6 +432,69 @@ class TestLineChart(unittest.TestCase):
                     line.options["series"][0]["data"], [["X", 3], ["Y", 4], ["Z", 5]]
                 )
 
+    def test_line_xaxis_id_preserves_item_labels_in_overlap_and_grid(self):
+        item = opts.LineItem(name="middle", value=20)
+        point = {"value": 10, "status": "ready"}
+        for points in (
+            [point, {"value": 20}, {"value": 30}],
+            [point, item, 30],
+            [point, item, {"value": [0, 30]}],
+            [point, item, opts.LineItem(value=[0, 30])],
+        ):
+            with self.subTest(points=points):
+                line = (
+                    Line()
+                    .add_xaxis(["A", "B", "C"])
+                    .set_global_opts(xaxis_opts={"id": "main"})
+                    .add_yaxis("line", points, xaxis_id="main")
+                )
+                host = (
+                    Bar()
+                    .add_xaxis(["C", "B", "A"])
+                    .add_yaxis("bar", [1, 2, 3])
+                    .set_global_opts(xaxis_opts={"id": "main"})
+                    .overlap(line)
+                )
+                grid = Grid()
+                grid.add(host, opts.GridOpts(), is_control_axis_index=True)
+                for chart in (host, grid):
+                    data = chart.options["series"][1]["data"]
+                    self.assertEqual(data[0]["value"], ["A", 10])
+                    self.assertEqual(data[1]["value"], ["B", 20])
+                    original = line.options["series"][0]["data"]
+                    if isinstance(data[2], opts.LineItem):
+                        self.assertEqual(data[2].opts, original[2].opts)
+                    else:
+                        self.assertEqual(data[2], original[2])
+                    data[0]["value"][1] = 99
+                    self.assertEqual(original[0]["value"], ["A", 10])
+                self.assertEqual(point["value"], 10)
+                self.assertEqual(item.opts["value"], 20)
+
+    def test_line_xaxis_id_rebinds_items_to_different_labels(self):
+        style = opts.ItemStyleOpts(color="red")
+        item = opts.LineItem(value=20, itemstyle_opts=style)
+        for explicit in ({"value": ["I", 30]}, opts.LineItem(value=["I", 30])):
+            with self.subTest(explicit=explicit):
+                points = [{"value": 10}, item, explicit]
+                line = (
+                    Line()
+                    .add_xaxis(["A", "B", "C"])
+                    .add_yaxis("line", points, xaxis_id="host")
+                )
+                host = self._line_host().overlap(line)
+                grid = Grid()
+                grid.add(host, opts.GridOpts(), is_control_axis_index=True)
+                for chart in (host, grid):
+                    series = json.loads(chart.dump_options())["series"]
+                    data = series[1]["data"]
+                    self.assertEqual(
+                        [row["value"] for row in data],
+                        [["H", 10], ["I", 20], ["I", 30]],
+                    )
+                    self.assertEqual(data[1]["itemStyle"]["color"], "red")
+                self.assertEqual(item.opts["value"], 20)
+
     def test_line_xaxis_id_overlap(self):
         host = (
             Bar()
