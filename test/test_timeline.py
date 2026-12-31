@@ -736,6 +736,22 @@ class TestTimeLine(unittest.TestCase):
         self.assertNotIn("toolbox", frames[0])
         self.assertEqual({"restore": {}}, frames[1]["toolbox"]["feature"])
 
+    def test_timeline_hides_the_brush_buttons_for_an_empty_list(self):
+        def bar(brush, toolbox=None):
+            chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])
+            return chart.set_global_opts(brush_opts=brush, toolbox_opts=toolbox)
+
+        own_button = {"feature": {"brush": {"type": ["clear"]}}}
+        hidden = {"feature": {"brush": {"type": []}}}
+        for empty in ([], ()):
+            with self.subTest(empty=empty):
+                timeline = Timeline().add(bar(opts.BrushOpts(tool_box=["rect"])), "0")
+                timeline.add(bar(empty), "1").add(bar(empty, own_button), "2")
+                frames = json.loads(timeline.dump_options())["options"]
+                self.assertNotIn("toolbox", frames[0])
+                self.assertEqual(hidden, frames[1]["toolbox"])
+                self.assertEqual(own_button, frames[2]["toolbox"])
+
     def test_timeline_hides_the_brush_buttons_of_each_toolbox(self):
         def bar(brush=None, toolbox=None):
             chart = Bar().add_xaxis(["a"]).add_yaxis("s", [1])

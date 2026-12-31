@@ -370,7 +370,7 @@ def _hide_brush_buttons(frames: list):
     A toolbox or feature written as `JsCode` isn't changed, so it keeps the buttons.
     """
     for i, frame in enumerate(frames):
-        if frame.get("brush") is not None:
+        if frame.get("brush") not in (None, [], ()):
             continue
         toolbox = frame.get("toolbox")
         if isinstance(toolbox, list) and toolbox:
