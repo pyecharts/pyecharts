@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 import urllib.request
+from pathlib import Path
 from unittest.mock import patch
 
 from pyecharts import options as opts
@@ -183,6 +184,20 @@ class TestWordcloudChart(unittest.TestCase):
             html = WordCloud().add("", words, mask_image=path).render_embed()
         self.assertIn(f".src = '{MASK_IMAGE}';", html)
         self.assertNotIn("it's", html)
+
+    def test_wordcloud_mask_image_path_object(self):
+        path = Path("test/fixtures/img.png")
+        expected = base64.b64encode(path.read_bytes()).decode()
+        html = WordCloud().add("", words, mask_image=path).render_embed()
+        self.assertIn(f".src = 'data:image/png;base64,{expected}';", html)
+
+        with self.assertRaises(WordCloudMaskImageException):
+            WordCloud().add("", words, mask_image=Path("test/fixtures/missing.png"))
+
+        # pathlib raises for long names
+        with patch("pathlib.Path.is_file", side_effect=OSError("File name too long")):
+            with self.assertRaises(WordCloudMaskImageException):
+                WordCloud().add("", words, mask_image=path)
 
     def test_wordcloud_mask_image_per_series(self):
         masks = [MASK_IMAGE, OPPOSITE_MASK_IMAGE]

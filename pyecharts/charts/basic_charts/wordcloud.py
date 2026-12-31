@@ -1,4 +1,5 @@
 import base64
+import os
 import random
 import re
 from pathlib import Path
@@ -90,6 +91,7 @@ class WordCloud(Chart):
         return JsCode(name)
 
     def _encode_image_to_base64(self, image_or_path: str) -> types.Optional[str]:
+        image_or_path = os.fspath(image_or_path)
         if image_or_path.startswith("data:image/"):
             return image_or_path
 
