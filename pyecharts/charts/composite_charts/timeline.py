@@ -8,7 +8,8 @@ from ...options.series_options import BasicOpts
 from ...charts.base import default
 from ...charts.chart import Base, _dataset_id
 from ...commons.utils import remove_key_with_none_value
-from ...globals import ChartType
+from ...globals import ChartType, ThemeType
+from ...options.global_options import DefaultAnimationOpts
 
 
 def _word_cloud_options(frame: dict) -> list:
@@ -73,6 +74,12 @@ class Timeline(Base):
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
     leaves out, such as `sourceHeader`, from one with the same ID in another chart.
+
+    The `bg_color` of a chart is only used in its own frame, the others get that of the
+    timeline. If a theme has its own background, set the `bg_color` of the timeline as
+    well: ECharts can't return to the background of a theme after a frame with another.
+
+    The animation options of ECharts apply unless `init_opts` has `animation_opts`.
     """
 
     def __init__(
@@ -81,7 +88,19 @@ class Timeline(Base):
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
-        self.options = {"baseOption": {"series": [], "timeline": {}}, "options": []}
+        base_options = dict(self.options)
+        if isinstance(init_opts, opts.InitOpts):
+            init_opts = init_opts.opts
+        animation_opts = init_opts.get("animationOpts", DefaultAnimationOpts())
+        if isinstance(animation_opts, DefaultAnimationOpts):
+            if animation_opts.is_unchanged():
+                # ECharts keeps its own defaults, which differ from AnimationOpts
+                for key in animation_opts.opts:
+                    base_options.pop(key, None)
+        self.options = {
+            "baseOption": {**base_options, "series": [], "timeline": {}},
+            "options": [],
+        }
         self.add_schema()
         self._time_points: types.Sequence = []
 
@@ -344,8 +363,28 @@ class Timeline(Base):
         first = describe(frames[0])
         return any(describe(frame) != first for frame in frames[1:])
 
+    def __set_frame_backgrounds(self, options: dict):
+        """
+        Give each frame its background, in place.
+
+        ECharts keeps the background of the frame before if a frame has none, so a
+        chart without one gets that of the timeline.
+        """
+        frames = options["options"]
+        if all(frame.get("backgroundColor") is None for frame in frames):
+            return
+        background = options["baseOption"].get("backgroundColor")
+        if background is None and self.theme == ThemeType.WHITE:
+            # The other themes can have a background of their own
+            background = "transparent"
+        if background is not None:
+            for frame in frames:
+                if frame.get("backgroundColor") is None:
+                    frame["backgroundColor"] = background
+
     def get_options(self) -> dict:
         options = super().get_options()
+        self.__set_frame_backgrounds(options)
         replace = options["baseOption"]["timeline"].get("replaceMerge") or []
         if "dataset" in replace:
             for frame in options["options"]:

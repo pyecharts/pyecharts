@@ -1,5 +1,7 @@
+import copy
 import json
 import math
+import pickle
 import random
 import re
 import unittest
@@ -113,7 +115,136 @@ def merge_like_echarts(base: dict, frames: list):
     return shown
 
 
+def shown_backgrounds(timeline: Timeline, indices: list):
+    """
+    Get the background that ECharts shows in each of these frames. It keeps the one
+    before if a frame has none.
+    """
+    options = json.loads(timeline.dump_options())
+    shown = [options["baseOption"].get("backgroundColor")]
+    for i in indices:
+        shown.append(options["options"][i].get("backgroundColor", shown[-1]))
+    return shown[1:]
+
+
 class TestTimeLine(unittest.TestCase):
+    def test_timeline_init_opts(self):
+        timeline = Timeline(
+            init_opts=opts.InitOpts(
+                bg_color="#eee",
+                animation_opts=opts.AnimationOpts(animation=False),
+                aria_opts=opts.AriaOpts(is_enable=True),
+            )
+        )
+        timeline.add(Bar().add_xaxis(["a"]).add_yaxis("s", [1]), "2025")
+        timeline.add(Bar(init_opts=opts.InitOpts(bg_color="#fff")), "2026")
+        options = json.loads(timeline.dump_options())
+        self.assertEqual("#eee", options["baseOption"]["backgroundColor"])
+        self.assertFalse(options["baseOption"]["animation"])
+        self.assertTrue(options["baseOption"]["aria"]["enabled"])
+        # The color of a chart takes precedence
+        self.assertEqual(["#eee", "#fff"], shown_backgrounds(timeline, [0, 1]))
+
+    def test_timeline_animation_opts(self):
+        default = opts.AnimationOpts().opts
+        for init_opts in (
+            None,
+            opts.InitOpts(bg_color="#eee"),
+            {"bg_color": "#eee"},
+        ):
+            with self.subTest(init_opts=init_opts):
+                timeline = Timeline(init_opts=init_opts) if init_opts else Timeline()
+                base = json.loads(timeline.dump_options())["baseOption"]
+                self.assertEqual(set(), set(default) & set(base))
+
+        # Given options are used, also if they are the same as the defaults
+        given = {"animation": False, "animationDurationUpdate": 800}
+        for animation_opts, expected in (
+            (opts.AnimationOpts(), default),
+            (
+                opts.AnimationOpts(animation=False, animation_duration_update=800),
+                {**default, **given},
+            ),
+            (given, given),
+        ):
+            for init_opts in (
+                opts.InitOpts(animation_opts=animation_opts),
+                {"animationOpts": animation_opts},
+            ):
+                with self.subTest(expected=expected, init_opts=init_opts):
+                    base = Timeline(init_opts=init_opts).options["baseOption"]
+                    self.assertEqual(
+                        expected, {key: base[key] for key in default if key in base}
+                    )
+
+    def test_timeline_animation_opts_of_copied_init_opts(self):
+        def animation(init_opts):
+            base = json.loads(Timeline(init_opts=init_opts).dump_options())["baseOption"]
+            return base.get("animation"), base.get("animationDurationUpdate")
+
+        copies = [
+            lambda init_opts: init_opts,
+            copy.copy,
+            copy.deepcopy,
+            lambda init_opts: pickle.loads(pickle.dumps(init_opts)),
+            lambda init_opts: copy.deepcopy(init_opts.opts),
+        ]
+        for make_copy in copies:
+            omitted = make_copy(opts.InitOpts(renderer="svg"))
+            self.assertEqual((None, None), animation(omitted))
+            for animation_opts, expected in (
+                (opts.AnimationOpts(), (True, 300)),
+                (opts.AnimationOpts(animation=False), (False, 300)),
+                ({"animation": False}, (False, None)),
+            ):
+                given = make_copy(opts.InitOpts(animation_opts=animation_opts))
+                self.assertEqual(expected, animation(given))
+
+        # A copy can be changed afterwards
+        changed = copy.deepcopy(opts.InitOpts())
+        changed.opts["animationOpts"].opts["animation"] = False
+        self.assertEqual((False, 300), animation(changed))
+        self.assertEqual((None, None), animation(opts.InitOpts()))
+
+        # The other charts keep their defaults
+        chart = Bar(init_opts=copy.deepcopy(opts.InitOpts()))
+        self.assertEqual(300, chart.options["animationDurationUpdate"])
+
+    def test_timeline_background_of_each_frame(self):
+        cases = [
+            # timeline, theme, charts, shown in the frames 0, 1, 2 and then 0 again
+            ("#eee", "white", [None, "#f00", None], ["#eee", "#f00", "#eee", "#eee"]),
+            ("#eee", "dark", [None, "#f00", None], ["#eee", "#f00", "#eee", "#eee"]),
+            ("#eee", "white", ["#f00", None, "#00f"], ["#f00", "#eee", "#00f", "#f00"]),
+            (
+                "#eee",
+                "white",
+                [None, "transparent", None],
+                ["#eee", "transparent", "#eee", "#eee"],
+            ),
+            (
+                None,
+                "white",
+                [None, "#f00", None],
+                ["transparent", "#f00", "transparent", "transparent"],
+            ),
+            # The background of the theme isn't known
+            (None, "dark", [None, "#f00", None], [None, "#f00", "#f00", "#f00"]),
+            ("#eee", "white", [None, None, None], ["#eee"] * 4),
+            (None, "white", [None, None, None], [None] * 4),
+        ]
+        for color, theme, colors, shown in cases:
+            with self.subTest(color=color, theme=theme, colors=colors):
+                timeline = Timeline(init_opts=opts.InitOpts(bg_color=color, theme=theme))
+                for i, bg_color in enumerate(colors):
+                    chart = Bar(init_opts=opts.InitOpts(bg_color=bg_color))
+                    timeline.add(chart.add_xaxis(["a"]).add_yaxis("s", [1]), str(i))
+                self.assertEqual(shown, shown_backgrounds(timeline, [0, 1, 2, 0]))
+                # Only the rendered options change
+                self.assertEqual(
+                    colors, [f["backgroundColor"] for f in timeline.options["options"]]
+                )
+
     def setUp(self):
         bar0 = (
             Bar()
