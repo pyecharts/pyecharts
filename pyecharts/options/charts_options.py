@@ -575,8 +575,9 @@ class GraphicRect(BaseGraphic):
         if graphic_shape_opts:
             if isinstance(graphic_shape_opts, GraphicShapeOpts):
                 self.opts.update(shape=graphic_shape_opts.opts)
-            elif "shape" in graphic_shape_opts:
-                # Already wrapped, maybe next to other options of the graphic item
+            elif "shape" in graphic_shape_opts or self.opts.get("shape"):
+                # The shape is already given, so the other keys are options of the
+                # graphic item itself, such as its position
                 self.opts.update(graphic_shape_opts)
             else:
                 shape_keys = ("x", "y", "width", "height", "r")

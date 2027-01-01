@@ -56,6 +56,19 @@ class TestRectangleShapeDict(unittest.TestCase):
         rect = opts.GraphicRect(graphic_shape_opts={"left": "center"})
         self.assertEqual(rect.opts, {"type": "rect", "left": "center"})
 
+    def test_shape_of_the_graphic_item_is_kept(self):
+        shape = {"x": 10, "y": 15, "width": 40, "height": 20, "r": 3}
+        for layout in ({"x": 80, "y": 75}, {"width": 200, "height": 100}):
+            with self.subTest(layout=layout):
+                rect = opts.GraphicRect(
+                    graphic_item={"shape": shape},
+                    graphic_shape_opts=layout,
+                    graphic_basicstyle_opts={"fill": "#ff00ff"},
+                )
+                expected = {"type": "rect", "shape": shape, **layout}
+                expected["style"] = {"fill": "#ff00ff"}
+                self.assertEqual(_rendered(rect), expected)
+
     def test_wrapped_rectangle_inside_group(self):
         shape = {"x": 10, "y": 15, "width": 40, "height": 20}
         group = opts.GraphicGroup(
