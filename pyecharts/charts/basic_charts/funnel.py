@@ -1,7 +1,32 @@
+from math import isfinite
+
 from ... import options as opts
 from ... import types
 from ...charts.chart import Chart, _name_value_items
 from ...globals import ChartType
+
+# Tells a maximum that was left out from an explicit 100
+_DEFAULT_MAX = object()
+
+
+def _get_default_max(data: types.Sequence) -> types.Numeric:
+    """
+    100, or the largest value if it is higher. ECharts draws every value from the
+    maximum up at full width, so a lower maximum would make them look the same.
+    """
+    result = 100
+    for item in data:
+        value = item.get("value")
+        if isinstance(value, (list, tuple)) and value:
+            # ECharts uses the first element of a list
+            value = value[0]
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            continue
+        if isfinite(value):
+            result = max(result, value)
+    return result
 
 
 class Funnel(Chart):
@@ -30,7 +55,7 @@ class Funnel(Chart):
         matrix_index: types.Optional[types.Numeric] = None,
         matrix_id: types.Optional[types.Numeric] = None,
         min_: types.Numeric = 0,
-        max_: types.Numeric = 100,
+        max_: types.Optional[types.Numeric] = _DEFAULT_MAX,
         min_size: types.Union[str, types.Numeric] = "0%",
         max_size: types.Union[str, types.Numeric] = "100%",
         orient: str = "vertical",
@@ -62,6 +87,8 @@ class Funnel(Chart):
         data = _name_value_items(data_pair) or data_pair
         names = [item.get("name") for item in data]
         self._extend_unique_legend(name for name in names if name is not None)
+        if max_ is _DEFAULT_MAX:
+            max_ = _get_default_max(data)
 
         self.options.get("series").append(
             {

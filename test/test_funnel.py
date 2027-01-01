@@ -1,5 +1,6 @@
 import json
 import unittest
+from decimal import Decimal
 from unittest.mock import patch
 
 from pyecharts import options as opts
@@ -35,6 +36,28 @@ class TestFunnelChart(unittest.TestCase):
         self.assertEqual([item, {"name": "B", "value": 2}], data[:2])
         self.assertEqual(["A", "B", "C"], chart.options["legend"][0]["data"])
         self.assertEqual("C", data[2]["name"])
+
+    def test_funnel_max(self):
+        def get_max(data, **kwargs):
+            chart = Funnel().add("a", data, **kwargs)
+            return json.loads(chart.dump_options())["series"][0].get("max")
+
+        visits = [("Visit", 10000), ("Cart", 5000), ("Order", 2000), ("Pay", 1000)]
+        self.assertEqual(10000, get_max(visits))
+        # Other values that ECharts reads as numbers, next to some that it doesn't
+        for data in (
+            [opts.FunnelItem("A", 250), {"name": "B", "value": 50}],
+            [("A", "250"), ("B", None), ("C", "-"), ("D", float("nan"))],
+            [("A", Decimal(250)), ("B", float("inf"))],
+            [("A", [250, 900]), ("B", [])],
+        ):
+            with self.subTest(data=data):
+                self.assertEqual(250, get_max(data))
+
+        self.assertEqual(100, get_max([("A", 80), ("B", 40)]))
+        self.assertEqual(100, get_max([]))
+        self.assertEqual(100, get_max(visits, max_=100))
+        self.assertIsNone(get_max(visits, max_=None))
 
     def test_custom_legend_entries(self):
         first = {"name": "A", "icon": "circle"}
