@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -328,3 +329,17 @@ class TestMap3DChart(unittest.TestCase):
         c.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("itemStyle", content)
+
+    def test_map3d_post_effect_bloom(self):
+        c = Map3D().add_schema(
+            post_effect_opts=opts.Map3DPostEffectOpts(
+                is_enable=True,
+                is_bloom_enable=True,
+                bloom_intensity=0.5,
+            )
+        )
+        options = json.loads(c.dump_options())
+        self.assertEqual(
+            options["geo3D"]["postEffect"]["bloom"],
+            {"enable": True, "intensity": 0.5},
+        )
