@@ -3,8 +3,10 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from pyecharts.charts import Bar
+from pyecharts import options as opts
+from pyecharts.charts import Bar, Grid, Page, Tab, Timeline
 from pyecharts.commons.utils import JsCode
+from pyecharts.components import Image, Table
 from pyecharts.options import InitOpts, LabelOpts, RenderOpts
 from pyecharts.globals import CurrentConfig, Locale, ThemeType
 from pyecharts.charts.base import Base, default
@@ -174,3 +176,38 @@ class TestBaseClass(unittest.TestCase):
         c.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("locale: 'ZH'", content)
+
+    def test_page_title_from_current_config(self):
+        def make_bar(**kwargs):
+            return Bar(**kwargs).add_xaxis(["a"]).add_yaxis("s", [1])
+
+        makers = {
+            "Bar": make_bar,
+            "InitOpts": lambda: make_bar(init_opts=InitOpts(width="400px")),
+            "dict": lambda: make_bar(init_opts={"width": "400px"}),
+            "Grid": lambda: Grid().add(make_bar(), grid_opts=opts.GridOpts()),
+            "Timeline": lambda: Timeline().add(make_bar(), "1"),
+            "Page": lambda: Page().add(make_bar()),
+            "Tab": lambda: Tab().add(make_bar(), "1"),
+            "Table": lambda: Table().add(["a"], [[1]]),
+            "Image": lambda: Image().add("a.png"),
+        }
+        for name, make in makers.items():
+            with self.subTest(name):
+                self.assertIn("<title>Awesome-pyecharts</title>", make().render_embed())
+                with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+                    self.assertIn("<title>My report</title>", make().render_embed())
+
+    def test_page_title_argument_takes_precedence(self):
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            for title in ("Sales", ""):
+                for chart in (
+                    Base(InitOpts(page_title=title)),
+                    Base({"page_title": title}),
+                    Page(page_title=title),
+                    Tab(page_title=title),
+                    Table(page_title=title),
+                    Image(page_title=title),
+                ):
+                    with self.subTest(title=title, chart=type(chart).__name__):
+                        self.assertEqual(title, chart.page_title)

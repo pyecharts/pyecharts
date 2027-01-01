@@ -61,7 +61,8 @@ class Base(ChartMixin):
             getattr(Locale, CurrentConfig.LOCALE, False)
             else DefaultLocale
         )
-        self.page_title = _opts.get("page_title", CurrentConfig.PAGE_TITLE)
+        page_title = _opts.get("page_title")
+        self.page_title = CurrentConfig.PAGE_TITLE if page_title is None else page_title
         self.theme = _opts.get("theme", ThemeType.WHITE)
         self.chart_id = _opts.get("chart_id") or uuid.uuid4().hex
         self.fill_bg = _opts.get("fill_bg", False)
