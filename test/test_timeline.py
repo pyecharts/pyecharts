@@ -1224,3 +1224,21 @@ class TestTimelineCustomMaps(unittest.TestCase):
                 base = get_timeline(*styles)
                 self.assertNotIn("replaceMerge", base["timeline"])
                 self.assertIn("yAxis", base)
+
+    def test_timeline_split_area_style_of_axes_with_the_same_id(self):
+        # ECharts merges these, so the ID has to stay and the style has to be given
+        half = opts.AreaStyleOpts(opacity=0.5, color=["red"])
+        tl = Timeline()
+        for i, style in enumerate(({}, {"areastyle_opts": half}, {})):
+            split_area = opts.SplitAreaOpts(**style)
+            bar = Bar().add_xaxis(["a", "b"]).add_yaxis("", [1, 2])
+            bar.set_global_opts(yaxis_opts=opts.AxisOpts(splitarea_opts=split_area))
+            bar.options["yAxis"][0]["id"] = "axis"
+            tl.add(bar, str(i))
+        options = json.loads(tl.dump_options_with_quotes())
+        timeline = options["baseOption"]["timeline"]
+        self.assertEqual(timeline["replaceMerge"], ["yAxis"])
+        axes = [frame["yAxis"][0] for frame in options["options"]]
+        self.assertEqual([axis["id"] for axis in axes], ["axis"] * 3)
+        styles = [axis["splitArea"].get("areaStyle", {}) for axis in axes]
+        self.assertEqual([style.get("opacity") for style in styles], [None, 0.5, None])

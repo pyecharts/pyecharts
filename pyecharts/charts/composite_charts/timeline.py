@@ -88,6 +88,11 @@ class Timeline(Base):
     option in both charts, or use different IDs. The buttons of a brush are hidden with
     it, unless the toolbox of the next chart or its features are written as `JsCode`.
 
+    A split area style that an axis leaves out is that of the theme, and not that of
+    the last frame. This doesn't work for axes with the same `id` in two frames: ECharts
+    keeps what the next one leaves out. Give the style in both charts then, or use
+    different IDs.
+
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
     leaves out, such as `sourceHeader`, from one with the same ID in another chart.
