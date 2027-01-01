@@ -1,4 +1,5 @@
 import uuid
+from html import escape
 
 from jinja2 import Environment
 
@@ -22,10 +23,10 @@ class Image(ChartMixin):
 
     def add(self, src: str, style_opts: Optional[dict] = None):
         html_tag_args = ""
-        html_tag_args += 'src="{}" '.format(src)
+        html_tag_args += 'src="{}" '.format(escape(str(src)))
         if style_opts:
             for k, v in style_opts.items():
-                html_tag_args += '{}="{}" '.format(k, v)
+                html_tag_args += '{}="{}" '.format(k, escape(str(v)))
         self.html_content = html_tag_args
         return self
 
