@@ -576,7 +576,7 @@ class GraphicRect(BaseGraphic):
             if isinstance(graphic_shape_opts, GraphicShapeOpts):
                 self.opts.update(shape=graphic_shape_opts.opts)
             else:
-                self.opts.update(graphic_shape_opts)
+                self.opts.update(shape=graphic_shape_opts)
 
         if graphic_basicstyle_opts:
             if isinstance(graphic_basicstyle_opts, GraphicBasicStyleOpts):

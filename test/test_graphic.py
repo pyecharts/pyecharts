@@ -46,13 +46,13 @@ class TestGraphicComponent(unittest.TestCase):
     def test_graphic_rect(self):
         rect = opts.GraphicRect(
             graphic_item={"item": 1},
-            graphic_shape_opts={"shape": 1},
+            graphic_shape_opts={"width": 40, "height": 20},
             graphic_basicstyle_opts={"opts": 1},
         )
         expected = {
             "type": "rect",
             "item": 1,
-            "shape": 1,
+            "shape": {"width": 40, "height": 20},
             "style": {
                 "opts": 1,
             },
