@@ -69,6 +69,24 @@ class TestRectangleShapeDict(unittest.TestCase):
                 expected["style"] = {"fill": "#ff00ff"}
                 self.assertEqual(_rendered(rect), expected)
 
+    def test_position_stays_on_the_item_when_the_shape_comes_later(self):
+        position = {"x": 80, "y": 75}
+        later = {"x": 10, "y": 15, "width": 40, "height": 20}
+        for item in ({"shape": {}}, {"shape": None}, {}):
+            with self.subTest(item=item):
+                graphic = opts.GraphicRect(
+                    graphic_item={"id": "probe", **item},
+                    graphic_shape_opts=position,
+                )
+                self.assertEqual(
+                    graphic.opts, {"type": "rect", "id": "probe", **item, **position}
+                )
+                # What chart.setOption() does when it sends the shape later
+                updated = {**_rendered(graphic), "shape": later}
+                self.assertEqual(
+                    updated, {"type": "rect", "id": "probe", "shape": later, **position}
+                )
+
     def test_wrapped_rectangle_inside_group(self):
         shape = {"x": 10, "y": 15, "width": 40, "height": 20}
         group = opts.GraphicGroup(
