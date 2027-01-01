@@ -22,6 +22,14 @@ class Image(ChartMixin):
         self.chart_id: str = uuid.uuid4().hex
 
     def add(self, src: str, style_opts: Optional[dict] = None):
+        """
+        Add the image.
+
+        ``src`` and the ``style_opts`` values are raw strings. They are HTML
+        escaped here, so do not escape them yourself. If you pass values that
+        are already escaped, such as ``&amp;``, convert them first with
+        ``html.unescape(value)``, or the entity text will be kept literally.
+        """
         html_tag_args = ""
         html_tag_args += 'src="{}" '.format(escape(str(src)))
         if style_opts:
