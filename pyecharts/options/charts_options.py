@@ -785,7 +785,7 @@ class Map3DPostEffectOpts(BasicOpts):
     ):
         self.opts: dict = {
             "enable": is_enable,
-            "bloom": {"enable": is_bloom_enable, "bloomIntensity": bloom_intensity},
+            "bloom": {"enable": is_bloom_enable, "intensity": bloom_intensity},
             "depthOfField": {
                 "enable": is_depth_field_enable,
                 "focalDistance": depth_field_focal_distance,
