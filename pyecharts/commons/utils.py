@@ -7,10 +7,13 @@ from jinja2.utils import htmlsafe_json_dumps
 
 from ..datasets import EXTRA, FILENAMES
 
+_JS_CODE_MARKER = "--x_x--0_0--"
+_JS_CODE_PATTERN = re.compile(f'"?{_JS_CODE_MARKER}"?')
+
 
 class JsCode:
     def __init__(self, js_code: str):
-        self.js_code = "--x_x--0_0--" + js_code + "--x_x--0_0--"
+        self.js_code = _JS_CODE_MARKER + js_code + _JS_CODE_MARKER
 
     def replace(self, pattern: str, repl: str):
         self.js_code = re.sub(pattern, repl, self.js_code)
@@ -64,11 +67,28 @@ def produce_require_dict(js_dependencies, js_host) -> dict:
 
 
 def replace_placeholder(html: str) -> str:
-    return re.sub('"?--x_x--0_0--"?', "", html)
+    # Keep re.sub's return type for str subclasses such as Jinja's Markup.
+    if type(html) is not str:
+        return _JS_CODE_PATTERN.sub("", html)
+
+    first = html.find(_JS_CODE_MARKER)
+    if first == -1:
+        return html
+
+    # Include the optional quotes, but keep large data arrays outside the regex.
+    start = max(0, first - 1)
+    end = html.rfind(_JS_CODE_MARKER) + len(_JS_CODE_MARKER) + 1
+    # A slice, the unmatched pieces and their joined result can coexist.
+    # For wide spans this costs more than two full strings in a direct sub().
+    if 3 * (end - start) > 2 * len(html):
+        return _JS_CODE_PATTERN.sub("", html)
+
+    code = _JS_CODE_PATTERN.sub("", html[start:end])
+    return "".join((html[:start], code, html[end:]))
 
 
 def replace_placeholder_with_quotes(html: str) -> str:
-    return re.sub("--x_x--0_0--", "", html)
+    return re.sub(_JS_CODE_MARKER, "", html)
 
 
 # def _flat(obj):
