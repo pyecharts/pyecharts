@@ -560,6 +560,9 @@ class TestGridComponent(unittest.TestCase):
                 )
                 self.assertEqual(0, options["series"][1][f"{key}Index"])
 
+    def test_grid_without_charts(self):
+        self.assertEqual("null", Grid().dump_options())
+
     def test_grid_series_of_one_chart_with_and_without_index(self):
         first, second = self._component_charts("radar")
         second.add("own", [[1]]).add("shared", [[1]], radar_index=0)

@@ -99,9 +99,8 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return _bind_lines_to_xaxis(
-            utils.remove_key_with_none_value(self.options)
-        )
+        options = _render_series(self.options)
+        return _bind_lines_to_xaxis(utils.remove_key_with_none_value(options))
 
     def dump_options(self) -> str:
         contents = json.dumps(
@@ -200,6 +199,27 @@ class Base(ChartMixin):
             self._render_cache[
                 "javascript"
             ] = self.load_javascript().load_javascript_contents()
+
+
+def _render_series(options: dict) -> dict:
+    """
+    Replace the series that have a `rendered` method, because some of their options
+    depend on the data. The chart keeps its own, as the data can still change.
+    """
+    if not isinstance(options, dict):
+        return options
+    result = dict(options)
+    # Timeline keeps the options of its charts one level deeper.
+    if isinstance(options.get("baseOption"), dict):
+        frames = options.get("options") or []
+        result["baseOption"] = _render_series(options["baseOption"])
+        result["options"] = [_render_series(frame) for frame in frames]
+    if isinstance(options.get("series"), (list, tuple)):
+        result["series"] = [
+            item.rendered() if hasattr(item, "rendered") else item
+            for item in options["series"]
+        ]
+    return result
 
 
 def _bind_lines_to_xaxis(options: dict) -> dict:
