@@ -1,10 +1,12 @@
 import json
+import re
 import unittest
 from decimal import Decimal
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Funnel
+from pyecharts.charts import Funnel, Grid, Timeline
+from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
 
@@ -58,6 +60,54 @@ class TestFunnelChart(unittest.TestCase):
         self.assertEqual(100, get_max([]))
         self.assertEqual(100, get_max(visits, max_=100))
         self.assertIsNone(get_max(visits, max_=None))
+
+    def test_funnel_max_of_the_encoded_value(self):
+        first_is_high = [("A", [1000, 80]), ("B", [500, 20])]
+        second_is_high = [("A", [80, 1000]), ("B", [20, 400])]
+        for data, encode, expected in (
+            (first_is_high, {"value": 0}, 1000),
+            (first_is_high, {"value": 1}, 100),
+            (second_is_high, {"value": 0}, 100),
+            (second_is_high, {"value": 1}, 1000),
+            (second_is_high, {"value": [1]}, 1000),
+            # The value is unknown, so the maximum stays as it is
+            (first_is_high, {"value": "score"}, 100),
+            (first_is_high, {"value": 2}, 100),
+            (first_is_high, {"tooltip": [0, 1]}, 100),
+            (first_is_high, JsCode("{value: 1}"), 100),
+        ):
+            with self.subTest(data=data, encode=encode):
+                chart = Funnel().add("a", data, encode=encode)
+                series = json.loads(chart.dump_options_with_quotes())["series"]
+                self.assertEqual(expected, series[0]["max"])
+
+    @patch("pyecharts.render.engine.write_utf8_html_file")
+    def test_funnel_max_of_items_changed_before_rendering(self, fake_writer):
+        data = [{"name": "A", "value": 1000}, {"name": "B", "value": 500}]
+        chart = Funnel().add("default", data).add("given", data, max_=2000)
+        chart.add("set later", data).options["series"][2]["max"] = 400
+
+        def render_max():
+            chart.render()
+            _, content = fake_writer.call_args[0]
+            return [float(value) for value in re.findall(r'"max": ([\d.]+)', content)]
+
+        self.assertEqual([1000, 2000, 400], render_max())
+        data[0]["value"], data[1]["value"] = 80, 20
+        self.assertEqual([100, 2000, 400], render_max())
+        data.append({"name": "C", "value": 250})
+        self.assertEqual([250, 2000, 400], render_max())
+
+    def test_funnel_max_in_timeline_and_grid(self):
+        charts = [Funnel().add("a", [("A", value)]) for value in (80, 1000)]
+        timeline, grid = Timeline(), Grid()
+        for chart in charts:
+            timeline.add(chart, "")
+            grid.add(chart, opts.GridOpts())
+        frames = json.loads(timeline.dump_options())["options"]
+        self.assertEqual([100, 1000], [frame["series"][0]["max"] for frame in frames])
+        series = json.loads(grid.dump_options())["series"]
+        self.assertEqual([100, 1000], [item["max"] for item in series])
 
     def test_custom_legend_entries(self):
         first = {"name": "A", "icon": "circle"}
