@@ -3,8 +3,9 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from pyecharts.charts import Bar
+from pyecharts.charts import AMap, Bar, BMap, GMap
 from pyecharts.commons.utils import JsCode
+from pyecharts.datasets import EXTRA
 from pyecharts.options import InitOpts, LabelOpts, RenderOpts
 from pyecharts.globals import CurrentConfig, Locale, ThemeType
 from pyecharts.charts.base import Base, default
@@ -59,7 +60,11 @@ class TestBaseClass(unittest.TestCase):
     def test_render_embed_js(self, _):
         c = Base(render_opts=RenderOpts(is_embed_js=True))
         # Embedded JavaScript
-        content = c.render_embed()
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            self._fake_load_echarts_contents,
+        ):
+            content = c.render_embed()
         self.assertNotIn(
             CurrentConfig.ONLINE_HOST, content, "Embedding JavaScript fails"
         )
@@ -68,6 +73,115 @@ class TestBaseClass(unittest.TestCase):
         content = c.render_embed()
         self.assertIn(
             CurrentConfig.ONLINE_HOST, content, "Embedded JavaScript cannot be closed"
+        )
+
+    @staticmethod
+    def _fake_load_echarts_contents(js):
+        for lib in js.lib:
+            js.javascript_contents[lib] = "var echarts = {};"
+        return js
+
+    @staticmethod
+    def _fake_load_javascript_contents(js):
+        for lib in js.lib:
+            js.javascript_contents[lib] = "/* embedded {} */".format(lib)
+        return js
+
+    def test_render_embed_js_custom_js_host(self):
+        js_host = "https://cdn.example.com/echarts/"
+        c = Bar(
+            init_opts=InitOpts(js_host=js_host),
+            render_opts=RenderOpts(is_embed_js=True),
+        )
+        c.add_xaxis(["A"]).add_yaxis("series", [1])
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            self._fake_load_javascript_contents,
+        ):
+            content = c.render_embed()
+        self.assertIn("/* embedded {}echarts.min.js */".format(js_host), content)
+
+    def _assert_map_sdk_stays_linked(self, chart, sdk_urls):
+        fetched = []
+
+        def fake_load(js):
+            fetched.extend(js.lib)
+            return self._fake_load_javascript_contents(js)
+
+        with patch(
+            "pyecharts.render.display.Javascript.load_javascript_contents",
+            fake_load,
+        ):
+            content = chart.render_embed()
+        for url in sdk_urls:
+            # The provider SDK is neither downloaded nor inlined, but linked.
+            self.assertNotIn(url, fetched)
+            self.assertNotIn("/* embedded {} */".format(url), content)
+            self.assertIn(
+                '<script type="text/javascript" src="{}"'.format(url), content
+            )
+        # echarts itself and the map extension are still embedded.
+        self.assertIn(
+            "/* embedded {}echarts.min.js */".format(CurrentConfig.ONLINE_HOST),
+            content,
+        )
+        self.assertEqual(len(fetched), 2)
+
+    def test_load_javascript_keeps_map_sdks(self):
+        # chart.load_javascript() (used in notebooks) still links the SDKs.
+        for chart, ak_arg, prefix in (
+            (BMap(), "baidu_ak", "https://api.map.baidu.com/api?"),
+            (AMap(), "amap_ak", "https://webapi.amap.com/maps?"),
+            (GMap(), "gmap_ak", "https://maps.googleapis.com/maps/api/js?"),
+        ):
+            chart.add_schema(center=[120.13, 30.24], **{ak_arg: "FAKE_AK"})
+            libs = chart.load_javascript().lib
+            self.assertTrue(any(lib.startswith(prefix) for lib in libs), libs)
+
+    def test_render_embed_js_bmap(self):
+        c = BMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(baidu_ak="FAKE_AK", center=[120.13, 30.24])
+        self._assert_map_sdk_stays_linked(
+            c,
+            [
+                "https://api.map.baidu.com/api?v=2.0&ak=FAKE_AK",
+                "https://api.map.baidu.com/getscript?v=2.0&ak=FAKE_AK",
+            ],
+        )
+
+    def test_render_embed_js_amap(self):
+        c = AMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(amap_ak="FAKE_AK", center=[120.13, 30.24])
+        self._assert_map_sdk_stays_linked(
+            c,
+            [
+                "https://webapi.amap.com/maps?v=2.0&key=FAKE_AK"
+                "&plugin=AMap.Scale,AMap.ToolBar"
+            ],
+        )
+
+    def test_render_embed_js_gmap(self):
+        c = GMap(render_opts=RenderOpts(is_embed_js=True))
+        c.add_schema(gmap_ak="FAKE_AK", center=[120.13, 30.24])
+        self._assert_map_sdk_stays_linked(
+            c, ["https://maps.googleapis.com/maps/api/js?key=FAKE_AK"]
+        )
+
+    def test_render_embed_js_registered_asset(self):
+        asset_url = "https://maps.example.com/js/"
+        EXTRA[asset_url] = {"zz_registered_region": ["zz_registered_region", "js"]}
+        try:
+            c = Base(render_opts=RenderOpts(is_embed_js=True))
+            c.js_dependencies.add("zz_registered_region")
+            with patch(
+                "pyecharts.render.display.Javascript.load_javascript_contents",
+                self._fake_load_javascript_contents,
+            ):
+                content = c.render_embed()
+        finally:
+            EXTRA.pop(asset_url, None)
+        self.assertIn(
+            "/* embedded {}zz_registered_region.js */".format(asset_url), content
         )
 
     def test_base_render_options(self):

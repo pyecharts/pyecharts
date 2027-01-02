@@ -170,6 +170,22 @@ class InitOpts(BasicOpts):
 
 
 class RenderOpts(BasicOpts):
+    """Render options.
+
+    Args:
+        is_embed_js (bool): Download the chart's scripts when rendering and
+            put their contents into the HTML instead of linking them.
+
+            Map provider SDKs (Baidu, AMap, Google Maps) are always linked:
+            they need a valid key and load more code from the provider when
+            the page opens, so map charts still need network access.
+
+            Embedded scripts have no URL of their own
+            (``document.currentScript.src`` is empty), so a dependency that
+            loads files relative to its own script URL only works linked.
+            Render such charts with ``is_embed_js=False``.
+    """
+
     def __init__(self, is_embed_js: bool = False):
         self.opts: dict = {
             "embed_js": is_embed_js,

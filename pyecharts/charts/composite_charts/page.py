@@ -134,9 +134,7 @@ class Page(CompositeMixin):
 
         self._render_cache.clear()
         if self.render_options.get("embed_js"):
-            self._render_cache[
-                "javascript"
-            ] = self.load_javascript().load_javascript_contents()
+            self._render_cache["javascript"] = engine.load_embedded_javascript(self)
 
     def render(
         self,
