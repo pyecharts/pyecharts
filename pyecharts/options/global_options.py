@@ -1,4 +1,4 @@
-from ..globals import RenderType, ThemeType
+from ..globals import CurrentConfig, DefaultPageTitle, RenderType, ThemeType
 from ..options.series_options import (
     BasicOpts,
     AnimationOpts,
@@ -145,7 +145,7 @@ class InitOpts(BasicOpts):
         is_horizontal_center: bool = False,
         chart_id: Optional[str] = None,
         renderer: str = RenderType.CANVAS,
-        page_title: Optional[str] = None,
+        page_title: str = DefaultPageTitle(CurrentConfig.PAGE_TITLE),
         theme: str = ThemeType.WHITE,
         bg_color: Union[str, dict] = None,
         is_fill_bg_color: bool = False,
@@ -153,6 +153,9 @@ class InitOpts(BasicOpts):
         animation_opts: Union[AnimationOpts, dict] = DefaultAnimationOpts(),
         aria_opts: Union[AriaOpts, dict] = AriaOpts(),
     ):
+        if isinstance(page_title, DefaultPageTitle):
+            page_title = DefaultPageTitle(CurrentConfig.PAGE_TITLE)
+
         self.opts: dict = {
             "width": width,
             "height": height,

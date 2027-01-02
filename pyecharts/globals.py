@@ -181,3 +181,16 @@ class _CurrentConfig:
 
 
 CurrentConfig = _CurrentConfig()
+
+
+class DefaultPageTitle(str):
+    """
+    A page title that was not given. The type tells it apart from a given one, so
+    that each chart can use the `CurrentConfig.PAGE_TITLE` of when it is created.
+    """
+
+
+def resolve_page_title(page_title):
+    if isinstance(page_title, DefaultPageTitle):
+        return CurrentConfig.PAGE_TITLE
+    return page_title

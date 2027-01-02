@@ -1,3 +1,4 @@
+import copy
 import json
 import unittest
 from datetime import datetime
@@ -200,10 +201,11 @@ class TestBaseClass(unittest.TestCase):
 
     def test_page_title_argument_takes_precedence(self):
         with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
-            for title in ("Sales", ""):
+            for title in ("Sales", "", "Awesome-pyecharts", None):
                 for chart in (
                     Base(InitOpts(page_title=title)),
                     Base({"page_title": title}),
+                    Bar({"page_title": title}),
                     Page(page_title=title),
                     Tab(page_title=title),
                     Table(page_title=title),
@@ -211,3 +213,48 @@ class TestBaseClass(unittest.TestCase):
                 ):
                     with self.subTest(title=title, chart=type(chart).__name__):
                         self.assertEqual(title, chart.page_title)
+
+    def test_page_title_changed_between_charts(self):
+        makers = {
+            "Bar": Bar,
+            "dict": lambda: Bar({"width": "400px"}),
+            "Base": Base,
+            "Base dict": lambda: Base({"width": "400px"}),
+            "Grid": Grid,
+            "Timeline": Timeline,
+            "Page": Page,
+            "Tab": Tab,
+            "Table": Table,
+            "Image": Image,
+        }
+        for name, make in makers.items():
+            with self.subTest(name):
+                with patch.object(CurrentConfig, "PAGE_TITLE", "First"):
+                    first = make()
+                    CurrentConfig.PAGE_TITLE = "Second"
+                    second = make()
+                self.assertEqual("First", first.page_title)
+                self.assertEqual("Second", second.page_title)
+
+    def test_page_title_of_init_opts(self):
+        def dump(init_opts):
+            return json.loads(json.dumps({"title": init_opts.get("page_title")}))
+
+        self.assertEqual({"title": "Awesome-pyecharts"}, dump(InitOpts()))
+        self.assertEqual({"title": ""}, dump(InitOpts(page_title="")))
+        self.assertEqual({"title": None}, dump(InitOpts(page_title=None)))
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            self.assertEqual({"title": "My report"}, dump(InitOpts()))
+
+    def test_page_title_set_on_init_opts_later(self):
+        init_opts = InitOpts()
+        init_opts.update(page_title="Sales")
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            self.assertEqual("Sales", Bar(init_opts).page_title)
+
+    def test_page_title_of_reused_init_opts(self):
+        init_opts = InitOpts()
+        as_dict = copy.deepcopy(init_opts.opts)
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            self.assertEqual("My report", Bar(init_opts).page_title)
+            self.assertEqual("My report", Bar(as_dict).page_title)

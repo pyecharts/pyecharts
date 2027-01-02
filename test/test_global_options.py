@@ -121,6 +121,7 @@ class TestGlobalOptions(unittest.TestCase):
         expected = {
             "animationOpts": {},
             "height": "500px",
+            "page_title": "Awesome-pyecharts",
             "renderer": "canvas",
             "theme": "white",
             "width": "900px",

@@ -5,15 +5,19 @@ from prettytable import PrettyTable
 
 from ..charts.mixins import ChartMixin
 from ..commons.utils import OrderedSet
-from ..globals import CurrentConfig
+from ..globals import CurrentConfig, DefaultPageTitle, resolve_page_title
 from ..options import ComponentTitleOpts
 from ..render import engine
 from ..types import Optional, Sequence, Union
 
 
 class Table(ChartMixin):
-    def __init__(self, page_title: Optional[str] = None, js_host: str = ""):
-        self.page_title = CurrentConfig.PAGE_TITLE if page_title is None else page_title
+    def __init__(
+        self,
+        page_title: str = DefaultPageTitle(CurrentConfig.PAGE_TITLE),
+        js_host: str = "",
+    ):
+        self.page_title = resolve_page_title(page_title)
         self.js_host = js_host or CurrentConfig.ONLINE_HOST
         self.js_dependencies: OrderedSet = OrderedSet()
         self.js_functions: OrderedSet = OrderedSet()
