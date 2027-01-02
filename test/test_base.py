@@ -1,10 +1,14 @@
+import copy
 import json
 import unittest
 from datetime import datetime
 from unittest.mock import patch
 
-from pyecharts.charts import Bar
+from pyecharts import charts
+from pyecharts import options as opts
+from pyecharts.charts import Bar, Grid, Page, Tab, Timeline
 from pyecharts.commons.utils import JsCode
+from pyecharts.components import Image, Table
 from pyecharts.options import InitOpts, LabelOpts, RenderOpts
 from pyecharts.globals import CurrentConfig, Locale, ThemeType
 from pyecharts.charts.base import Base, default
@@ -174,3 +178,105 @@ class TestBaseClass(unittest.TestCase):
         c.render()
         _, content = fake_writer.call_args[0]
         self.assertIn("locale: 'ZH'", content)
+
+    def test_page_title_from_current_config(self):
+        def make_bar(**kwargs):
+            return Bar(**kwargs).add_xaxis(["a"]).add_yaxis("s", [1])
+
+        makers = {
+            "Bar": make_bar,
+            "InitOpts": lambda: make_bar(init_opts=InitOpts(width="400px")),
+            "dict": lambda: make_bar(init_opts={"width": "400px"}),
+            "Grid": lambda: Grid().add(make_bar(), grid_opts=opts.GridOpts()),
+            "Timeline": lambda: Timeline().add(make_bar(), "1"),
+            "Page": lambda: Page().add(make_bar()),
+            "Tab": lambda: Tab().add(make_bar(), "1"),
+            "Table": lambda: Table().add(["a"], [[1]]),
+            "Image": lambda: Image().add("a.png"),
+        }
+        for name, make in makers.items():
+            with self.subTest(name):
+                self.assertIn("<title>Awesome-pyecharts</title>", make().render_embed())
+                with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+                    self.assertIn("<title>My report</title>", make().render_embed())
+
+    def test_page_title_argument_takes_precedence(self):
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            for title in ("Sales", "", "Awesome-pyecharts", None):
+                for chart in (
+                    Base(InitOpts(page_title=title)),
+                    Base({"page_title": title}),
+                    Bar({"page_title": title}),
+                    Page(page_title=title),
+                    Tab(page_title=title),
+                    Table(page_title=title),
+                    Image(page_title=title),
+                ):
+                    with self.subTest(title=title, chart=type(chart).__name__):
+                        self.assertEqual(title, chart.page_title)
+
+    def test_page_title_changed_between_charts(self):
+        makers = {
+            "Bar": Bar,
+            "dict": lambda: Bar({"width": "400px"}),
+            "Base": Base,
+            "Base dict": lambda: Base({"width": "400px"}),
+            "Grid": Grid,
+            "Timeline": Timeline,
+            "Page": Page,
+            "Tab": Tab,
+            "Table": Table,
+            "Image": Image,
+        }
+        for name, make in makers.items():
+            with self.subTest(name):
+                with patch.object(CurrentConfig, "PAGE_TITLE", "First"):
+                    first = make()
+                    CurrentConfig.PAGE_TITLE = "Second"
+                    second = make()
+                self.assertEqual("First", first.page_title)
+                self.assertEqual("Second", second.page_title)
+
+    def test_page_title_of_init_opts(self):
+        def dump(init_opts):
+            return json.loads(json.dumps({"title": init_opts.get("page_title")}))
+
+        self.assertEqual({"title": "Awesome-pyecharts"}, dump(InitOpts()))
+        self.assertEqual({"title": ""}, dump(InitOpts(page_title="")))
+        self.assertEqual({"title": None}, dump(InitOpts(page_title=None)))
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            self.assertEqual({"title": "My report"}, dump(InitOpts()))
+
+    def test_page_title_set_on_init_opts_later(self):
+        init_opts = InitOpts()
+        init_opts.update(page_title="Sales")
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            self.assertEqual("Sales", Bar(init_opts).page_title)
+
+    def test_page_title_saved_from_init_opts_is_kept(self):
+        init_opts = InitOpts()
+        saved = init_opts.opts["page_title"]
+        self.assertIs(str, type(saved))
+        restored = json.loads(json.dumps(saved))
+        with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+            for title in (saved, restored):
+                for chart in (
+                    Bar(init_opts),
+                    Bar(copy.deepcopy(init_opts.opts)),
+                    Bar({"page_title": title}),
+                    Page(page_title=title),
+                    Tab(page_title=title),
+                    Table(page_title=title),
+                    Image(page_title=title),
+                ):
+                    with self.subTest(type(chart).__name__):
+                        self.assertEqual("Awesome-pyecharts", chart.page_title)
+
+    def test_page_title_of_every_chart(self):
+        names = [n for n, c in vars(charts).items() if isinstance(c, type)]
+        self.assertGreater(len(names), 40)
+        for name in names:
+            with self.subTest(name):
+                with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+                    chart = getattr(charts, name)()
+                self.assertEqual("My report", chart.page_title)

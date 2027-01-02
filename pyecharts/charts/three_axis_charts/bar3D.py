@@ -1,7 +1,7 @@
 from ... import types
 from ...charts.chart import ThreeAxisChart
 from ...globals import ChartType
-from ...options import InitOpts, RenderOpts
+from ...options import RenderOpts
 
 
 class Bar3D(ThreeAxisChart):
@@ -11,7 +11,7 @@ class Bar3D(ThreeAxisChart):
 
     def __init__(
         self,
-        init_opts: types.Init = InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = RenderOpts(),
     ):
         super().__init__(init_opts, render_opts)

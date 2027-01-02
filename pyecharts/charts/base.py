@@ -37,9 +37,13 @@ class Base(ChartMixin):
 
     def __init__(
         self,
-        init_opts: Union[InitOpts, dict] = InitOpts(),
+        init_opts: Optional[Union[InitOpts, dict]] = None,
         render_opts: Union[RenderOpts, dict] = RenderOpts(),
     ):
+        if init_opts is None:
+            # not in the signature, where CurrentConfig would be read only once
+            init_opts = InitOpts()
+
         _opts = init_opts
         if isinstance(init_opts, InitOpts):
             _opts = init_opts.opts

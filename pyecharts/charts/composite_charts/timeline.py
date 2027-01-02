@@ -84,9 +84,11 @@ class Timeline(Base):
 
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
+        if init_opts is None:
+            init_opts = opts.InitOpts()
         super().__init__(init_opts=init_opts, render_opts=render_opts)
         base_options = dict(self.options)
         if isinstance(init_opts, opts.InitOpts):

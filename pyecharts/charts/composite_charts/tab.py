@@ -4,7 +4,7 @@ from jinja2 import Environment
 
 from ... import types
 from ...commons import utils
-from ...globals import CurrentConfig, ThemeType
+from ...globals import _OMITTED, CurrentConfig, ThemeType, _get_page_title
 from ...options.charts_options import TabChartGlobalOpts
 from ...render import engine
 from ..mixins import CompositeMixin
@@ -55,13 +55,13 @@ DEFAULT_TAB_BUTTON_ACTIVE_CSS: str = """
 class Tab(CompositeMixin):
     def __init__(
         self,
-        page_title: str = CurrentConfig.PAGE_TITLE,
+        page_title: types.Optional[str] = _OMITTED,
         js_host: str = "",
         bg_color: str = "",
         tab_css_opts: TabChartGlobalOpts = TabChartGlobalOpts(),
     ):
         self.js_host: str = js_host or CurrentConfig.ONLINE_HOST
-        self.page_title: str = page_title
+        self.page_title = _get_page_title(page_title)
         self.bg_color = bg_color
         self.download_button: bool = False
         self.use_custom_tab_css = tab_css_opts.opts.get("enable")

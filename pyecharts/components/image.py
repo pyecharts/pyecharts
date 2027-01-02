@@ -4,15 +4,15 @@ from jinja2 import Environment
 
 from ..charts.mixins import ChartMixin
 from ..commons.utils import OrderedSet
-from ..globals import CurrentConfig
+from ..globals import _OMITTED, CurrentConfig, _get_page_title
 from ..options import ComponentTitleOpts
 from ..render import engine
 from ..types import Optional, Union
 
 
 class Image(ChartMixin):
-    def __init__(self, page_title: str = CurrentConfig.PAGE_TITLE, js_host: str = ""):
-        self.page_title = page_title
+    def __init__(self, page_title: Optional[str] = _OMITTED, js_host: str = ""):
+        self.page_title = _get_page_title(page_title)
         self.js_host = js_host or CurrentConfig.ONLINE_HOST
         self.js_dependencies: OrderedSet = OrderedSet()
         self.title_opts: ComponentTitleOpts = ComponentTitleOpts()

@@ -73,7 +73,7 @@ class Grid(Base):
 
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)

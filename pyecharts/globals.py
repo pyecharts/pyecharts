@@ -1,4 +1,5 @@
 import os
+from typing import Any, Optional
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -181,3 +182,17 @@ class _CurrentConfig:
 
 
 CurrentConfig = _CurrentConfig()
+
+
+class _Omitted:
+    """The default of an argument for which `None` is a value too"""
+
+    def __repr__(self) -> str:
+        return "<omitted>"
+
+
+_OMITTED: Any = _Omitted()
+
+
+def _get_page_title(page_title: Optional[str]) -> Optional[str]:
+    return CurrentConfig.PAGE_TITLE if page_title is _OMITTED else page_title

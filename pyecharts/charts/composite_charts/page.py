@@ -6,7 +6,7 @@ from jinja2 import Environment
 
 from ... import types
 from ...commons import utils
-from ...globals import CurrentConfig, ThemeType
+from ...globals import _OMITTED, CurrentConfig, ThemeType, _get_page_title
 from ...options import PageLayoutOpts
 from ...render import engine
 from ..mixins import CompositeMixin
@@ -51,7 +51,7 @@ class Page(CompositeMixin):
 
     def __init__(
         self,
-        page_title: str = CurrentConfig.PAGE_TITLE,
+        page_title: types.Optional[str] = _OMITTED,
         js_host: str = "",
         interval: int = 1,
         is_remove_br: bool = False,
@@ -60,7 +60,7 @@ class Page(CompositeMixin):
         layout: types.Union[PageLayoutOpts, dict] = PageLayoutOpts(),
     ):
         self.js_host: str = js_host or CurrentConfig.ONLINE_HOST
-        self.page_title = page_title
+        self.page_title = _get_page_title(page_title)
         self.page_interval = interval
         self.remove_br = is_remove_br
         self.page_border_color = page_border_color

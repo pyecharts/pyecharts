@@ -1,4 +1,4 @@
-from ..globals import CurrentConfig, RenderType, ThemeType
+from ..globals import _OMITTED, RenderType, ThemeType, _get_page_title
 from ..options.series_options import (
     BasicOpts,
     AnimationOpts,
@@ -145,7 +145,7 @@ class InitOpts(BasicOpts):
         is_horizontal_center: bool = False,
         chart_id: Optional[str] = None,
         renderer: str = RenderType.CANVAS,
-        page_title: str = CurrentConfig.PAGE_TITLE,
+        page_title: Optional[str] = _OMITTED,
         theme: str = ThemeType.WHITE,
         bg_color: Union[str, dict] = None,
         is_fill_bg_color: bool = False,
@@ -159,7 +159,7 @@ class InitOpts(BasicOpts):
             "is_horizontal_center": is_horizontal_center,
             "chart_id": chart_id,
             "renderer": renderer,
-            "page_title": page_title,
+            "page_title": _get_page_title(page_title),
             "theme": theme,
             "bg_color": bg_color,
             "fill_bg": is_fill_bg_color,
