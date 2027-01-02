@@ -66,10 +66,12 @@ class RenderEngine:
                         break
         chart.dependencies = links
         chart._script_charsets = script_charsets
-        if hasattr(chart, "css_libs"):
-            chart.css_libs = chart.css_libs + css_links
-        else:
-            chart.css_libs = css_links
+        # Rendering the same chart again must not duplicate CSS links,
+        # while keeping any links the chart preset itself (e.g. Page).
+        existing_css_libs = getattr(chart, "css_libs", [])
+        chart.css_libs = existing_css_libs + [
+            link for link in css_links if link not in existing_css_libs
+        ]
         return chart
 
     def render_chart_to_file(self, template_name: str, chart: Any, path: str, **kwargs):
