@@ -3,7 +3,7 @@ import unittest
 from unittest.mock import patch
 
 from pyecharts import options as opts
-from pyecharts.charts import Pie
+from pyecharts.charts import Bar, Pie
 from pyecharts.faker import Faker
 
 
@@ -91,6 +91,52 @@ class TestPieChart(unittest.TestCase):
             ],
         )
         self.assertEqual(chart.options["legend"][0]["data"], ["B", "A", "C"])
+
+    def test_pie_dataset_uses_encoded_item_names_for_legend(self):
+        for source in (
+            [[8, "North"], [11, "South"]],
+            [{"sales": 8, "region": "North"}, {"sales": 11, "region": "South"}],
+        ):
+            with self.subTest(source=source):
+                encode = {"itemName": "region", "value": "sales"}
+                chart = (
+                    Pie()
+                    .add_dataset(
+                        source=source,
+                        dimensions=["sales", "region"],
+                        source_header=False,
+                    )
+                    .add("Sales", [], encode=encode)
+                )
+                options = chart.get_options()
+                self.assertNotIn("data", options["legend"][0])
+                self.assertEqual(options["dataset"][0]["source"], source)
+                self.assertEqual(options["series"][0]["encode"], encode)
+
+    def test_pie_dataset_keeps_explicit_legend(self):
+        for names in (["North"], []):
+            with self.subTest(names=names):
+                chart = (
+                    Pie()
+                    .add_dataset(
+                        source=[["North", 8], ["South", 11]], source_header=False
+                    )
+                    .set_global_opts(legend_opts={"data": names})
+                    .add("Sales", [])
+                )
+                self.assertEqual(chart.get_options()["legend"][0]["data"], names)
+
+    def test_overlap_with_dataset_pie(self):
+        source = [["region", "sales"], ["North", 8], ["South", 11]]
+        pie = Pie().add_dataset(source=source).add("Sales", [])
+        bar = Bar().add_dataset(source=source).add_yaxis("Total", [])
+        bar.overlap(pie).add_yaxis("Other", [])
+        self.assertEqual(len(bar.options["series"]), 3)
+        self.assertNotIn("data", bar.get_options()["legend"][0])
+
+        bar = Bar().add_dataset(source=source).add_yaxis("Total", [])
+        bar.set_global_opts(legend_opts={"data": ["Total"]}).overlap(pie)
+        self.assertEqual(bar.get_options()["legend"][0]["data"], ["Total"])
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_pie_dataset(self, fake_writer):
