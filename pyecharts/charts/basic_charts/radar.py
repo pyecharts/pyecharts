@@ -27,7 +27,9 @@ class Radar(Chart):
         start_angle: types.Numeric = 90,
         textstyle_opts: types.TextStyle = opts.TextStyleOpts(),
         splitline_opt: types.SplitLine = opts.SplitLineOpts(is_show=True),
-        splitarea_opt: types.SplitArea = opts.SplitAreaOpts(),
+        splitarea_opt: types.SplitArea = opts.SplitAreaOpts(
+            areastyle_opts=opts.AreaStyleOpts()
+        ),
         axisline_opt: types.AxisLine = opts.AxisLineOpts(),
         axistick_opt: types.AxisTick = None,
         minor_tick_opts: types.MinorTick = None,

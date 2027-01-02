@@ -28,6 +28,23 @@ def _word_cloud_options(frame: dict) -> list:
     ]
 
 
+def _given_keys(frame: dict, component: str, *path: str) -> list:
+    """
+    Get the keys that each item of a component sets at a path, such as
+    `splitArea.areaStyle`. ECharts takes the ones that are left out from the frame
+    shown before, and not from the theme or the normal state.
+    """
+    result = []
+    for item in _as_list(frame.get(component)):
+        for key in path:
+            item = getattr(item, "opts", item)
+            item = item.get(key) if isinstance(item, dict) else None
+        item = getattr(item, "opts", item)
+        given = item if isinstance(item, dict) else {}
+        result.append({key for key, value in given.items() if value is not None})
+    return result
+
+
 # Components that are only replaced if the frames have different ones
 _FRAME_COMPONENTS = ("geo3D", "globe", "axisPointer", "brush")
 
@@ -70,6 +87,11 @@ class Timeline(Base):
     so it keeps its state and the options that the next chart leaves out. Give such an
     option in both charts, or use different IDs. The buttons of a brush are hidden with
     it, unless the toolbox of the next chart or its features are written as `JsCode`.
+
+    A split area style that an axis leaves out is that of the theme, and not that of
+    the last frame. This doesn't work for axes with the same `id` in two frames: ECharts
+    keeps what the next one leaves out. Give the style in both charts then, or use
+    different IDs.
 
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
@@ -324,6 +346,20 @@ class Timeline(Base):
             if isinstance(current, str):
                 current = [current]
             replace = [*current, *(key for key in added if key not in current)]
+
+        # An axis that leaves out a style of its split area would keep the one of
+        # another frame, also of the last one, which is in `baseOption`
+        for axis in ("xAxis", "yAxis", "radiusAxis", "angleAxis"):
+            styles = [
+                _given_keys(frame, axis, "splitArea", "areaStyle")
+                for frame in self.options.get("options")
+            ]
+            if any(style != styles[0] for style in styles):
+                current = replace or base["timeline"].get("replaceMerge") or []
+                if isinstance(current, str):
+                    current = [current]
+                replace = [*current, *([] if axis in current else [axis])]
+                base.pop(axis, None)
         if not replace:
             return
         base.get("timeline").update(replaceMerge=replace)

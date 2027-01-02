@@ -468,7 +468,13 @@ class AreaStyleOpts(BasicOpts):
 
 
 class SplitAreaOpts(BasicOpts):
-    def __init__(self, is_show=True, areastyle_opts: AreaStyleOpts = AreaStyleOpts()):
+    def __init__(
+        self,
+        is_show=True,
+        # AreaStyleOpts() is transparent, the split area would not be visible.
+        # None leaves the opacity to ECharts or the theme.
+        areastyle_opts: AreaStyleOpts = AreaStyleOpts(opacity=None),
+    ):
         self.opts: dict = {"show": is_show, "areaStyle": areastyle_opts}
 
 

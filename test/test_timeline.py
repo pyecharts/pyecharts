@@ -1200,3 +1200,45 @@ class TestTimelineCustomMaps(unittest.TestCase):
             timeline.add(self._map("custom", _custom_map(2)), "2")
 
         self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_split_area_style_stays_in_its_frame(self):
+        def get_timeline(*styles):
+            tl = Timeline()
+            for i, style in enumerate(styles):
+                split_area = opts.SplitAreaOpts(**style)
+                bar = Bar().add_xaxis(["a", "b"]).add_yaxis("", [1, 2])
+                bar.set_global_opts(yaxis_opts=opts.AxisOpts(splitarea_opts=split_area))
+                tl.add(bar, str(i))
+            return tl.options.get("baseOption")
+
+        hidden = {"areastyle_opts": opts.AreaStyleOpts(opacity=0, color=["red"])}
+        half = {"areastyle_opts": opts.AreaStyleOpts(opacity=0.5, color=["blue"])}
+        # ECharts would merge the style into the frame that leaves it to the theme
+        for styles in (({}, hidden), (hidden, {}), ({}, half)):
+            with self.subTest(styles=styles):
+                base = get_timeline(*styles)
+                self.assertEqual(base["timeline"].get("replaceMerge"), ["yAxis"])
+                self.assertNotIn("yAxis", base)
+        for styles in (({}, {}), (hidden, half)):
+            with self.subTest(styles=styles):
+                base = get_timeline(*styles)
+                self.assertNotIn("replaceMerge", base["timeline"])
+                self.assertIn("yAxis", base)
+
+    def test_timeline_split_area_style_of_axes_with_the_same_id(self):
+        # ECharts merges these, so the ID has to stay and the style has to be given
+        half = opts.AreaStyleOpts(opacity=0.5, color=["red"])
+        tl = Timeline()
+        for i, style in enumerate(({}, {"areastyle_opts": half}, {})):
+            split_area = opts.SplitAreaOpts(**style)
+            bar = Bar().add_xaxis(["a", "b"]).add_yaxis("", [1, 2])
+            bar.set_global_opts(yaxis_opts=opts.AxisOpts(splitarea_opts=split_area))
+            bar.options["yAxis"][0]["id"] = "axis"
+            tl.add(bar, str(i))
+        options = json.loads(tl.dump_options_with_quotes())
+        timeline = options["baseOption"]["timeline"]
+        self.assertEqual(timeline["replaceMerge"], ["yAxis"])
+        axes = [frame["yAxis"][0] for frame in options["options"]]
+        self.assertEqual([axis["id"] for axis in axes], ["axis"] * 3)
+        styles = [axis["splitArea"].get("areaStyle", {}) for axis in axes]
+        self.assertEqual([style.get("opacity") for style in styles], [None, 0.5, None])
