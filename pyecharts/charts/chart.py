@@ -119,7 +119,7 @@ def _name_value_items(data_pair: Sequence) -> Sequence:
 class Chart(Base):
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         if isinstance(init_opts, dict):
@@ -325,7 +325,7 @@ class Chart(Base):
 class RectChart(Chart):
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts=init_opts, render_opts=render_opts)
@@ -398,7 +398,7 @@ class Chart3D(Chart):
 
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):
         super().__init__(init_opts, render_opts)

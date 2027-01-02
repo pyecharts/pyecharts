@@ -15,7 +15,7 @@ class LMap(GeoChartBase):
 
     def __init__(
         self,
-        init_opts: types.Init = opts.InitOpts(),
+        init_opts: types.Optional[types.Init] = None,
         is_ignore_nonexistent_coord: bool = False,
         render_opts: types.RenderInit = opts.RenderOpts(),
     ):

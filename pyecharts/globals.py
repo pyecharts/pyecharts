@@ -1,4 +1,5 @@
 import os
+from typing import Any, Optional
 
 from jinja2 import Environment, FileSystemLoader
 
@@ -183,14 +184,15 @@ class _CurrentConfig:
 CurrentConfig = _CurrentConfig()
 
 
-class DefaultPageTitle(str):
-    """
-    A page title that was not given. The type tells it apart from a given one, so
-    that each chart can use the `CurrentConfig.PAGE_TITLE` of when it is created.
-    """
+class _Omitted:
+    """The default of an argument for which `None` is a value too"""
+
+    def __repr__(self) -> str:
+        return "<omitted>"
 
 
-def resolve_page_title(page_title):
-    if isinstance(page_title, DefaultPageTitle):
-        return CurrentConfig.PAGE_TITLE
-    return page_title
+_OMITTED: Any = _Omitted()
+
+
+def _get_page_title(page_title: Optional[str]) -> Optional[str]:
+    return CurrentConfig.PAGE_TITLE if page_title is _OMITTED else page_title

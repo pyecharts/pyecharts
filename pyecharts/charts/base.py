@@ -7,14 +7,7 @@ from jinja2 import Environment
 
 from ..commons import utils
 from ..datasets import EXTRA, FILENAMES, NO_MAPS
-from ..globals import (
-    CurrentConfig,
-    DefaultLocale,
-    Locale,
-    RenderType,
-    ThemeType,
-    resolve_page_title,
-)
+from ..globals import CurrentConfig, Locale, RenderType, ThemeType, DefaultLocale
 from ..options import InitOpts, RenderOpts
 from ..options.series_options import BasicOpts, AnimationOpts
 from ..render import engine
@@ -44,9 +37,13 @@ class Base(ChartMixin):
 
     def __init__(
         self,
-        init_opts: Union[InitOpts, dict] = InitOpts(),
+        init_opts: Optional[Union[InitOpts, dict]] = None,
         render_opts: Union[RenderOpts, dict] = RenderOpts(),
     ):
+        if init_opts is None:
+            # not in the signature, where CurrentConfig would be read only once
+            init_opts = InitOpts()
+
         _opts = init_opts
         if isinstance(init_opts, InitOpts):
             _opts = init_opts.opts
@@ -68,9 +65,7 @@ class Base(ChartMixin):
             getattr(Locale, CurrentConfig.LOCALE, False)
             else DefaultLocale
         )
-        self.page_title = resolve_page_title(
-            _opts.get("page_title", CurrentConfig.PAGE_TITLE)
-        )
+        self.page_title = _opts.get("page_title", CurrentConfig.PAGE_TITLE)
         self.theme = _opts.get("theme", ThemeType.WHITE)
         self.chart_id = _opts.get("chart_id") or uuid.uuid4().hex
         self.fill_bg = _opts.get("fill_bg", False)

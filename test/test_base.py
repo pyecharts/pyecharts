@@ -4,6 +4,7 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
+from pyecharts import charts
 from pyecharts import options as opts
 from pyecharts.charts import Bar, Grid, Page, Tab, Timeline
 from pyecharts.commons.utils import JsCode
@@ -252,9 +253,30 @@ class TestBaseClass(unittest.TestCase):
         with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
             self.assertEqual("Sales", Bar(init_opts).page_title)
 
-    def test_page_title_of_reused_init_opts(self):
+    def test_page_title_saved_from_init_opts_is_kept(self):
         init_opts = InitOpts()
-        as_dict = copy.deepcopy(init_opts.opts)
+        saved = init_opts.opts["page_title"]
+        self.assertIs(str, type(saved))
+        restored = json.loads(json.dumps(saved))
         with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
-            self.assertEqual("My report", Bar(init_opts).page_title)
-            self.assertEqual("My report", Bar(as_dict).page_title)
+            for title in (saved, restored):
+                for chart in (
+                    Bar(init_opts),
+                    Bar(copy.deepcopy(init_opts.opts)),
+                    Bar({"page_title": title}),
+                    Page(page_title=title),
+                    Tab(page_title=title),
+                    Table(page_title=title),
+                    Image(page_title=title),
+                ):
+                    with self.subTest(type(chart).__name__):
+                        self.assertEqual("Awesome-pyecharts", chart.page_title)
+
+    def test_page_title_of_every_chart(self):
+        names = [n for n, c in vars(charts).items() if isinstance(c, type)]
+        self.assertGreater(len(names), 40)
+        for name in names:
+            with self.subTest(name):
+                with patch.object(CurrentConfig, "PAGE_TITLE", "My report"):
+                    chart = getattr(charts, name)()
+                self.assertEqual("My report", chart.page_title)
