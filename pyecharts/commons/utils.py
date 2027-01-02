@@ -103,43 +103,35 @@ def dump_geo_json(geo_json) -> str:
     return htmlsafe_json_dumps(geo_json, default=_unwrap)
 
 
-def _expand(dict_generator):
-    return dict(list(dict_generator))
-
-
-def _clean_dict(mydict):
+def _clean_dict(mydict) -> dict:
+    cleaned = {}
     for key, value in mydict.items():
-        if value is not None:
-            if isinstance(value, dict):
-                value = _expand(_clean_dict(value))
-
-            elif isinstance(value, (list, tuple, set)):
-                value = list(_clean_array(value))
-
-            # Not elegant, but effective and less code-intrusive.
-            elif type(value).__name__ in ["ndarray", "Series"]:
-                raise ValueError(
-                    "Can't use non-native data structures "
-                    "as axis data to render chart"
-                )
-
-            elif isinstance(value, str) and not value:
-                # delete key with empty string
-                continue
-
-            yield key, value
-
-
-def _clean_array(myarray):
-    for value in myarray:
+        if value is None:
+            continue
         if isinstance(value, dict):
-            yield _expand(_clean_dict(value))
-
+            value = _clean_dict(value)
         elif isinstance(value, (list, tuple, set)):
-            yield list(_clean_array(value))
+            value = _clean_array(value)
+        elif type(value).__name__ in ("ndarray", "Series"):
+            raise ValueError(
+                "Can't use non-native data structures as axis data to render chart"
+            )
+        elif isinstance(value, str) and not value:
+            continue
+        cleaned[key] = value
+    return cleaned
 
-        else:
-            yield value
+
+def _clean_array(myarray) -> list:
+    # None and empty strings in a series occupy positions and must be kept.
+    cleaned = []
+    for value in myarray:
+        if isinstance(value, (list, tuple, set, dict)):
+            value = (
+                _clean_dict(value) if isinstance(value, dict) else _clean_array(value)
+            )
+        cleaned.append(value)
+    return cleaned
 
 
 def _axis_id_key(axis_id) -> str:
@@ -164,7 +156,7 @@ def find_axis_index(axes, axis_id):
 
 def remove_key_with_none_value(incoming_dict):
     if isinstance(incoming_dict, dict):
-        return _expand(_clean_dict(incoming_dict))
+        return _clean_dict(incoming_dict)
     elif incoming_dict:
         return incoming_dict
     else:
