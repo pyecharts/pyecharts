@@ -28,6 +28,23 @@ def _word_cloud_options(frame: dict) -> list:
     ]
 
 
+def _given_keys(frame: dict, component: str, *path: str) -> list:
+    """
+    Get the keys that each item of a component sets at a path, such as
+    `emphasis.labelLine`. ECharts takes the ones that are left out from the frame
+    shown before, and not from the theme or the normal state.
+    """
+    result = []
+    for item in _as_list(frame.get(component)):
+        for key in path:
+            item = getattr(item, "opts", item)
+            item = item.get(key) if isinstance(item, dict) else None
+        item = getattr(item, "opts", item)
+        given = item if isinstance(item, dict) else {}
+        result.append({key for key, value in given.items() if value is not None})
+    return result
+
+
 # Components that are only replaced if the frames have different ones
 _FRAME_COMPONENTS = ("geo3D", "globe", "axisPointer", "brush")
 
@@ -70,6 +87,11 @@ class Timeline(Base):
     so it keeps its state and the options that the next chart leaves out. Give such an
     option in both charts, or use different IDs. The buttons of a brush are hidden with
     it, unless the toolbox of the next chart or its features are written as `JsCode`.
+
+    A label line that `emphasis_opts` or `blur_opts` leave out is that of the chart
+    itself, and not that of the last frame. This doesn't work for series with the same
+    `id` in two frames: ECharts keeps what the next one leaves out. Set
+    `is_show_label_line` in both charts then, or use different IDs.
 
     If the charts differ in their datasets or in how their series refer to them, each
     chart only uses its own datasets. A dataset then doesn't inherit options that it
@@ -289,6 +311,18 @@ class Timeline(Base):
         # would keep the options that only the frame before has, e.g. its font
         replace_series = len(series_counts) > 1 or any(
             word_cloud != word_clouds[0] for word_cloud in word_clouds
+        )
+        # A label line that a state leaves out would keep the one of another frame
+        label_lines = [
+            [
+                "show" in keys
+                for state in ("emphasis", "blur")
+                for keys in _given_keys(frame, "series", state, "labelLine")
+            ]
+            for frame in self.options.get("options")
+        ]
+        replace_series = replace_series or any(
+            label_line != label_lines[0] for label_line in label_lines
         )
 
         if any(frame != frames[0] for frame in frames):

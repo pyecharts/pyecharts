@@ -1200,3 +1200,38 @@ class TestTimelineCustomMaps(unittest.TestCase):
             timeline.add(self._map("custom", _custom_map(2)), "2")
 
         self.assertEqual(len(timeline.options["options"]), 1)
+
+    def test_timeline_label_line_of_a_state_stays_in_its_frame(self):
+        def get_timeline(*shows):
+            tl = Timeline()
+            for i, is_show in enumerate(shows):
+                emphasis = opts.EmphasisOpts(is_show_label_line=is_show)
+                pie = Pie().add("", [("a", 1), ("b", 2)], emphasis_opts=emphasis)
+                tl.add(pie, str(i))
+            return tl.options.get("baseOption")
+
+        # ECharts would merge the label line into the frame that leaves it out
+        for shows in ((None, True), (True, None), (None, False), (False, None)):
+            with self.subTest(shows=shows):
+                base = get_timeline(*shows)
+                self.assertEqual(base["timeline"].get("replaceMerge"), ["series"])
+                self.assertEqual(base["series"], [])
+        for shows in ((None, None), (True, False)):
+            with self.subTest(shows=shows):
+                self.assertNotIn("replaceMerge", get_timeline(*shows)["timeline"])
+
+    def test_timeline_label_line_of_series_with_the_same_id(self):
+        # ECharts merges these, so the ID has to stay and the option has to be given
+        tl = Timeline()
+        for i, is_show in enumerate((None, True, None)):
+            emphasis = opts.EmphasisOpts(is_show_label_line=is_show)
+            pie = Pie().add("", [("a", 1), ("b", 2)], emphasis_opts=emphasis)
+            pie.options["series"][0]["id"] = "same"
+            tl.add(pie, str(i))
+        options = json.loads(tl.dump_options_with_quotes())
+        timeline = options["baseOption"]["timeline"]
+        self.assertEqual(timeline["replaceMerge"], ["series"])
+        series = [frame["series"][0] for frame in options["options"]]
+        self.assertEqual([item["id"] for item in series], ["same"] * 3)
+        label_lines = [item["emphasis"].get("labelLine", {}) for item in series]
+        self.assertEqual([line.get("show") for line in label_lines], [None, True, None])

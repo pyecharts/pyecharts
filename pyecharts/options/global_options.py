@@ -1767,7 +1767,7 @@ class EmphasisOpts(BasicOpts):
         focus: str = "none",
         blur_scope: str = "coordinateSystem",
         label_opts: Union[LabelOpts, dict, None] = None,
-        is_show_label_line: bool = False,
+        is_show_label_line: Optional[bool] = None,
         label_linestyle_opts: Union[LineStyleOpts, dict, None] = None,
         itemstyle_opts: Union[ItemStyleOpts, dict, None] = None,
         linestyle_opts: Union[LineStyleOpts, dict, None] = None,
@@ -1808,7 +1808,7 @@ class BlurOpts(BasicOpts):
         self,
         label_opts: Union[LabelOpts, dict, None] = None,
         linestyle_opts: Union[LineStyleOpts, dict, None] = None,
-        is_show_label_line: bool = False,
+        is_show_label_line: Optional[bool] = None,
         label_linestyle_opts: Union[LineStyleOpts, dict, None] = None,
         itemstyle_opts: Union[ItemStyleOpts, dict, None] = None,
     ):
