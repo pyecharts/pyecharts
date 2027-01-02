@@ -1,5 +1,7 @@
 import base64
+import os
 import random
+import re
 from pathlib import Path
 
 from ... import options as opts
@@ -11,6 +13,12 @@ from ...globals import ChartType
 
 SHAPES = ("cardioid", "diamond", "triangle-forward", "triangle", "pentagon", "star")
 
+# None of these characters can end the JavaScript string or the script tag
+_BASE64_IMAGE = re.compile(
+    r"data:image/[\w.+-]+(;[\w-]+=[\w.-]+)*;base64,([A-Za-z0-9+/]+={0,2})",
+    re.ASCII | re.IGNORECASE,
+)
+
 
 def gen_color():
     """
@@ -21,6 +29,39 @@ def gen_color():
         random.randint(0, 160),
         random.randint(0, 160),
     )
+
+
+def _is_base64_image(data: str) -> bool:
+    match = _BASE64_IMAGE.fullmatch(data)
+    if match is None:
+        return False
+    try:
+        base64.b64decode(match.group(2), validate=True)
+    except ValueError:
+        return False
+    return True
+
+
+class _MaskImage:
+    """
+    The JavaScript of a mask image. It is written when the chart is rendered,
+    because a notebook gives the chart a new ID.
+    """
+
+    def __init__(self, chart: Chart, name: str, src: str):
+        self._chart = chart
+        self._name = name
+        self._src = src
+
+    def __str__(self) -> str:
+        return f"""
+        var {self._name} = new Image();
+        // The image loads after the first setOption, so lay out the words again.
+        {self._name}.onload = function () {{
+            chart_{self._chart.chart_id}.resize();
+        }};
+        {self._name}.src = '{self._src}';
+        """
 
 
 class WordCloud(Chart):
@@ -42,18 +83,18 @@ class WordCloud(Chart):
 
     def _create_mask_image_variable(self, data: str) -> JsCode:
         image_str = self._encode_image_to_base64(image_or_path=data)
-        if image_str is None:
+        if image_str is None or not _is_base64_image(image_str):
             raise WordCloudMaskImageException(data=data)
-        current_chart_id = self.chart_id
-        self.add_js_funcs(
-            f"""
-        var maskImage_{current_chart_id} = new Image();
-        maskImage_{current_chart_id}.src = '{image_str}';
-        """
-        )
-        return JsCode(f"maskImage_{current_chart_id}")
+        # Every series has its own mask
+        name = f"maskImage_{self.chart_id}_{len(self.js_functions.items)}"
+        self.add_js_funcs(_MaskImage(self, name, image_str))
+        return JsCode(name)
 
     def _encode_image_to_base64(self, image_or_path: str) -> types.Optional[str]:
+        image_or_path = os.fspath(image_or_path)
+        if image_or_path.startswith("data:image/"):
+            return image_or_path
+
         try:
             # 尝试判断是否为图片路径(base64 长度很长会导致 Pathlib 会异常)
             is_image_file = Path(image_or_path).is_file()
