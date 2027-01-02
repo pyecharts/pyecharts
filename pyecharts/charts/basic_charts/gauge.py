@@ -1,6 +1,6 @@
 from ... import options as opts
 from ... import types
-from ...charts.chart import Chart
+from ...charts.chart import Chart, _name_value_items
 from ...globals import ChartType
 
 
@@ -14,7 +14,7 @@ class Gauge(Chart):
     def add(
         self,
         series_name: str,
-        data_pair: types.Sequence,
+        data_pair: types.Sequence[types.Union[types.Sequence, dict]],
         *,
         min_: types.Numeric = 0,
         max_: types.Numeric = 100,
@@ -73,7 +73,7 @@ class Gauge(Chart):
                 "startAngle": start_angle,
                 "endAngle": end_angle,
                 "clockwise": is_clock_wise,
-                "data": [{"name": n, "value": v} for n, v in data_pair],
+                "data": _name_value_items(data_pair),
                 "tooltip": tooltip_opts,
                 "axisLine": axisline_opts,
                 "axisTick": axistick_opts,

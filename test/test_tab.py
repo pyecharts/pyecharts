@@ -51,6 +51,14 @@ class TestTabComponent(unittest.TestCase):
         content = Tab().add(bar, "bar").add(line, "line").render_embed()
         self.assertTrue(len(content) > 8000)
 
+    def test_tab_keeps_its_label_when_a_chart_is_reused(self):
+        bar = _create_bar()
+        first = Tab().add(bar, "First sheet")
+        second = Tab().add(bar, "Second sheet")
+
+        self.assertIn(">First sheet</button>", first.render_embed())
+        self.assertIn(">Second sheet</button>", second.render_embed())
+
     def test_tab_render_notebook(self):
         from pyecharts.globals import CurrentConfig, NotebookType
 

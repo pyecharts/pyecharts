@@ -96,9 +96,15 @@ class Radar(Chart):
         tooltip_opts: types.Tooltip = None,
         emphasis_opts: types.Emphasis = None,
     ):
-        if all([isinstance(d, opts.RadarItem) for d in data]):
-            for a in data:
-                self._append_legend(a.get("name"))
+        use_item_names = all(isinstance(item, opts.RadarItem) for item in data)
+        if not series_name and not use_item_names:
+            use_item_names = all(
+                isinstance(item, (opts.RadarItem, dict)) and item.get("name")
+                for item in data
+            )
+        if use_item_names:
+            for item in data:
+                self._append_legend(item.get("name"))
         else:
             self._append_legend(series_name)
         self.options.get("series").append(

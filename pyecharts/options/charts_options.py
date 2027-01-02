@@ -370,7 +370,7 @@ class GraphicBasicStyleOpts(BaseGraphic):
         self,
         fill: str = "#000",
         stroke: Optional[str] = None,
-        line_width: Numeric = 0,
+        line_width: Optional[Numeric] = None,
         shadow_blur: Optional[Numeric] = None,
         shadow_offset_x: Optional[Numeric] = None,
         shadow_offset_y: Optional[Numeric] = None,
@@ -379,7 +379,7 @@ class GraphicBasicStyleOpts(BaseGraphic):
         self.opts: dict = {
             "fill": fill,
             "stroke": stroke,
-            "line_width": line_width,
+            "lineWidth": line_width,
             "shadowBlur": shadow_blur,
             "shadowOffsetX": shadow_offset_x,
             "shadowOffsetY": shadow_offset_y,
@@ -421,7 +421,7 @@ class GraphicTextStyleOpts(BaseGraphic):
         pos_x: Numeric = 0,
         pos_y: Numeric = 0,
         font: Optional[str] = None,
-        font_size: Optional[Numeric] = 0,
+        font_size: Optional[Numeric] = None,
         font_weight: Optional[str] = None,
         text_align: str = "left",
         text_vertical_align: Optional[str] = None,
@@ -575,8 +575,20 @@ class GraphicRect(BaseGraphic):
         if graphic_shape_opts:
             if isinstance(graphic_shape_opts, GraphicShapeOpts):
                 self.opts.update(shape=graphic_shape_opts.opts)
-            else:
+            elif (
+                "shape" in graphic_shape_opts
+                or "shape" in self.opts
+                or not ({"width", "height"} & graphic_shape_opts.keys())
+            ):
+                # The shape is already given or comes later, so these are options of
+                # the graphic item itself, such as its position
                 self.opts.update(graphic_shape_opts)
+            else:
+                shape_keys = ("x", "y", "width", "height", "r")
+                shape = {}
+                for key, value in graphic_shape_opts.items():
+                    (shape if key in shape_keys else self.opts)[key] = value
+                self.opts.update(shape=shape)
 
         if graphic_basicstyle_opts:
             if isinstance(graphic_basicstyle_opts, GraphicBasicStyleOpts):
@@ -773,7 +785,7 @@ class Map3DPostEffectOpts(BasicOpts):
     ):
         self.opts: dict = {
             "enable": is_enable,
-            "bloom": {"enable": is_bloom_enable, "bloomIntensity": bloom_intensity},
+            "bloom": {"enable": is_bloom_enable, "intensity": bloom_intensity},
             "depthOfField": {
                 "enable": is_depth_field_enable,
                 "focalDistance": depth_field_focal_distance,

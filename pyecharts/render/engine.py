@@ -22,6 +22,9 @@ def write_utf8_html_file(file_name: str, html_content: str):
         html_file.write(html_content)
 
 
+_SCRIPT_CHARSETS = {"echarts-gl": "utf-8"}
+
+
 class RenderEngine:
     def __init__(self, env: Optional[Environment] = None):
         self.env = env or CurrentConfig.GLOBAL_ENV
@@ -32,6 +35,16 @@ class RenderEngine:
             chart.js_host = CurrentConfig.ONLINE_HOST
         links = []
         css_links = []
+        script_charsets = {}
+
+        def add_dependency(dep, link, ext):
+            if ext == "css":
+                css_links.append(link)
+            else:
+                links.append(link)
+                if dep in _SCRIPT_CHARSETS:
+                    script_charsets[link] = _SCRIPT_CHARSETS[dep]
+
         for dep in chart.js_dependencies.items:
             # TODO: if?
             if dep.startswith("https://api.map.baidu.com"):
@@ -43,21 +56,16 @@ class RenderEngine:
             if dep in FILENAMES:
                 f, ext = FILENAMES[dep]
                 _link = "{}{}.{}".format(chart.js_host, f, ext)
-                if ext == "css":
-                    css_links.append(_link)
-                else:
-                    links.append(_link)
+                add_dependency(dep, _link, ext)
             else:
                 for url, files in EXTRA.items():
                     if dep in files:
                         f, ext = files[dep]
                         _link = "{}{}.{}".format(url, f, ext)
-                        if ext == "css":
-                            css_links.append(_link)
-                        else:
-                            links.append(_link)
+                        add_dependency(dep, _link, ext)
                         break
         chart.dependencies = links
+        chart._script_charsets = script_charsets
         if hasattr(chart, "css_libs"):
             chart.css_libs = chart.css_libs + css_links
         else:

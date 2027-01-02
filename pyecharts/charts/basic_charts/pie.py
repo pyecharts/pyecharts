@@ -1,6 +1,6 @@
 from ... import options as opts
 from ... import types
-from ...charts.chart import Chart
+from ...charts.chart import Chart, _name_value_items
 from ...globals import ChartType
 
 
@@ -60,18 +60,10 @@ class Pie(Chart):
             self.options.get("legend")[0].update(
                 data=[d[0] for d in self.options.get("dataset")[0].get("source")][1:]
             )
-        elif isinstance(data_pair[0], opts.PieItem):
-            data = data_pair
         else:
-            data = [{"name": n, "value": v} for n, v in data_pair]
-
-            for a, _ in data_pair:
-                self.options.get("legend")[0].get("data").append(a)
-
-            _dlst = self.options.get("legend")[0].get("data")
-            _dset = list(set(_dlst))
-            _dset.sort(key=_dlst.index)
-            self.options.get("legend")[0].update(data=list(_dset))
+            data = _name_value_items(data_pair)
+            names = [item.get("name") for item in data]
+            self._extend_unique_legend(name for name in names if name is not None)
 
         if not radius:
             radius = ["0%", "75%"]

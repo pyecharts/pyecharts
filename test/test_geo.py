@@ -1,13 +1,62 @@
+import re
 import unittest
+from collections import UserDict, UserList
 from unittest.mock import patch
+
+import numpy as np
+import simplejson as json
 
 from pyecharts import options as opts
 from pyecharts.charts import Geo
+from pyecharts.exceptions import NonexistentCoordinatesException
 from pyecharts.faker import Faker
 from pyecharts.globals import ChartType, SymbolType
 
 
 class TestGeoChart(unittest.TestCase):
+    def test_geo_pie_legend_collects_unique_slice_names(self):
+        chart = Geo().add_schema()
+        chart.add("北京", [("A", 2)], type_=ChartType.PIE)
+        self.assertEqual(chart.options["legend"][0]["data"], ["A"])
+
+        chart.add("上海", [("A", 3), ("B", 5)], type_=ChartType.PIE)
+        self.assertEqual(chart.options["legend"][0]["data"], ["A", "B"])
+
+    def test_geo_pie_preserves_custom_legend_entries(self):
+        for second in ({"name": "B", "icon": "diamond"}, "B"):
+            with self.subTest(second=second):
+                chart = Geo().add_schema()
+                chart.add("北京", [("A", 2), ("B", 4)], type_=ChartType.PIE)
+                entries = [{"name": "A", "icon": "circle"}, second]
+                chart.set_global_opts(legend_opts={"data": entries.copy()})
+
+                chart.add("上海", [], type_=ChartType.PIE)
+                self.assertEqual(chart.options["legend"][0]["data"], entries)
+
+                chart.add("广州", [("A", 3), ("B", 4), ("C", 5)], type_=ChartType.PIE)
+                self.assertEqual(chart.options["legend"][0]["data"], entries + ["C"])
+
+    def test_empty_geo_series(self):
+        for chart_type in (ChartType.SCATTER, ChartType.PIE):
+            with self.subTest(chart_type=chart_type):
+                chart = Geo().add_schema().add("北京", [], type_=chart_type)
+                self.assertEqual(chart.options["series"][0]["data"], [])
+
+    def test_empty_geo_pie_preserves_slice_legend(self):
+        slices = [("A", 2), ("B", 5)]
+        expected = [{"name": "A", "value": 2}, {"name": "B", "value": 5}]
+        for empty_index in (0, 1):
+            with self.subTest(empty_index=empty_index):
+                chart = Geo().add_schema()
+                for i, city in enumerate(("北京", "上海")):
+                    data = [] if i == empty_index else slices
+                    chart.add(city, data, type_=ChartType.PIE)
+
+                series = chart.options["series"]
+                self.assertEqual(series[empty_index]["data"], [])
+                self.assertEqual(series[1 - empty_index]["data"], expected)
+                self.assertEqual(chart.options["legend"][0]["data"], ["A", "B"])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_geo_base(self, fake_writer):
         c = (
@@ -332,6 +381,91 @@ class TestGeoChart(unittest.TestCase):
         c.add_geo_json(geo_json=geo_json)
         self.assertEqual(c._geo_json, geo_json)
 
+    def test_geo_registers_geo_json_as_json(self):
+        name = "Côte d'Ivoire"
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "name": "a",
+                        "parent": None,
+                        "capital": True,
+                        "note": "</script>",
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        # shapely and __geo_interface__ use tuples
+                        "coordinates": (((0, 0), (1, 0), (1, 1), (0, 0)),),
+                    },
+                }
+            ],
+        }
+        chart = Geo().add_schema(maptype=name)
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        self.assertEqual(
+            json.loads(f"[{arguments}]"), json.loads(json.dumps([name, geo_json]))
+        )
+        self.assertNotIn("</script>", arguments)
+
+    def test_geo_geo_json_with_user_containers(self):
+        properties = UserDict(name="a", info=UserDict(tags=UserList([1, "b"])))
+        geo_json = {
+            "type": "FeatureCollection",
+            "features": UserList(
+                [
+                    {
+                        "type": "Feature",
+                        "properties": properties,
+                        "geometry": {"type": "Point", "coordinates": UserList([1, 0])},
+                    }
+                ]
+            ),
+        }
+        chart = Geo().add_schema(maptype="custom")
+
+        content = chart.add_geo_json(geo_json).render_embed()
+
+        arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+        feature = json.loads(f"[{arguments}]")[1]["features"][0]
+        self.assertEqual(
+            feature["properties"], {"name": "a", "info": {"tags": [1, "b"]}}
+        )
+        self.assertEqual(feature["geometry"]["coordinates"], [1, 0])
+
+    def test_geo_geo_json_with_numpy_scalars(self):
+        for scalar, value in (
+            (np.int64(5), 5),
+            (np.float32(1.5), 1.5),
+            (np.float64(1.5), 1.5),
+            (np.longdouble(1.5), 1.5),
+            (np.bool_(True), True),
+        ):
+            with self.subTest(scalar=type(scalar)):
+                geo_json = {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "properties": {"name": "a", "rank": scalar},
+                            "geometry": {"type": "Point", "coordinates": [scalar, 0]},
+                        }
+                    ],
+                }
+                chart = Geo().add_schema(maptype="custom")
+
+                content = chart.add_geo_json(geo_json).render_embed()
+
+                arguments = re.search(r"registerMap\((.+)\);", content).group(1)
+                feature = json.loads(f"[{arguments}]")[1]["features"][0]
+                self.assertIs(type(feature["properties"]["rank"]), type(value))
+                self.assertEqual(feature["properties"]["rank"], value)
+                self.assertEqual(feature["geometry"]["coordinates"], [value, 0])
+
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_geo_scatter_gl(self, fake_writer):
         c = (
@@ -421,3 +555,17 @@ class TestGeoChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_geo_lines_nonexistent_coord(self):
+        for pair in (("上海", "NOPE"), ("NOPE", "上海")):
+            with self.subTest(pair=pair):
+                data = [pair, ("上海", "北京")]
+                with self.assertRaises(NonexistentCoordinatesException):
+                    Geo().add("s", data, type_=ChartType.LINES)
+
+                c = Geo(is_ignore_nonexistent_coord=True)
+                c.add("s", data, type_=ChartType.LINES)
+                self.assertEqual(
+                    [d["name"] for d in c.options["series"][0]["data"]],
+                    ["上海->北京"],
+                )

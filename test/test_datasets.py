@@ -1,5 +1,6 @@
 import os
 import unittest
+from copy import deepcopy
 from unittest.mock import patch
 
 from pyecharts.datasets import (
@@ -60,6 +61,15 @@ class TestDatasets(unittest.TestCase):
         fd = FuzzyDict()
         fd.update({"我是北京市": [1, 2]})
         self.assertEqual(fd["我是北京"], [1, 2])
+
+    def test_copied_coordinates_use_their_own_values(self):
+        original = FuzzyDict()
+        original["Denver"] = [1, 2]
+        copied = deepcopy(original)
+        copied["Denver"] = [3, 4]
+        self.assertEqual(copied["Denver"], [3, 4])
+        self.assertEqual(copied["Denve"], [3, 4])
+        self.assertEqual(original["Denver"], [1, 2])
 
     def test_fuzzy_search_key_error(self):
         with self.assertRaises(KeyError):

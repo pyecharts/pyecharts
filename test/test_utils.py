@@ -1,4 +1,8 @@
+import json
 import unittest
+from collections import UserDict, UserList, UserString
+from datetime import date
+from decimal import Decimal
 
 from pyecharts.commons import utils
 from pyecharts.datasets import EXTRA
@@ -64,20 +68,100 @@ class TestUtils(unittest.TestCase):
         none_res = utils.remove_key_with_none_value(mock_data_none)
         assert none_res == mock_data_none
 
+    def test_dump_geo_json_unwraps_user_containers(self):
+        nested = UserDict(
+            a=UserList([1, UserDict(b=UserString("</script>"))]), c=(UserList(), None)
+        )
+        for geo_json in ({"properties": nested}, UserDict(properties=nested)):
+            with self.subTest(geo_json=type(geo_json)):
+                content = utils.dump_geo_json(geo_json)
+
+                self.assertNotIn("</script>", content)
+                self.assertEqual(
+                    json.loads(content),
+                    {
+                        "properties": {
+                            "a": [1, {"b": "</script>"}],
+                            "c": [[], None],
+                        }
+                    },
+                )
+
+    def test_dump_geo_json_refuses_other_objects(self):
+        for value in (Decimal("1.5"), date(2025, 1, 1)):
+            with self.subTest(value=value), self.assertRaises(TypeError):
+                utils.dump_geo_json({"properties": {"a": value}})
+
+    def test_dump_geo_json_refuses_other_numpy_values(self):
+        import numpy as np
+
+        for value in (
+            np.complex128(1.5),
+            np.clongdouble(1.5),
+            # .item() of these two is an int
+            np.datetime64("2025-01-01", "ns"),
+            np.timedelta64(5, "ns"),
+            np.array(5),
+            np.array([1, 2]),
+        ):
+            with self.subTest(value=repr(value)), self.assertRaises(TypeError):
+                utils.dump_geo_json({"properties": {"a": value}})
+
     def test_utils_remove_key_with_none_value_raise_value_error(self):
         import numpy as np
         import pandas as pd
 
-        mock_data = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-        mock_numpy_data = np.array(mock_data)
-        tmp_df = pd.DataFrame({"x": mock_data})
-        mock_series_data = tmp_df["x"]
-        try:
-            utils.remove_key_with_none_value({"data": mock_numpy_data})
-        except ValueError:
-            pass
+        for value in (np.array([1, 2]), pd.Series([1, 2])):
+            with self.subTest(value=type(value)):
+                with self.assertRaisesRegex(ValueError, "non-native data structures"):
+                    utils.remove_key_with_none_value({"series": [{"data": value}]})
+                # Array entries are positional and are passed through unchanged.
+                cleaned = utils.remove_key_with_none_value({"data": [value]})
+                self.assertIs(cleaned["data"][0], value)
 
-        try:
-            utils.remove_key_with_none_value({"data": mock_series_data})
-        except ValueError:
-            pass
+    def test_clean_nested_options_preserves_positions_and_order(self):
+        source = {
+            "none": None,
+            "empty": "",
+            "zero": 0,
+            "disabled": False,
+            "series": (
+                {"name": "", "value": [None, "", 0], "itemStyle": {"color": None}},
+                {"name": "second", "tags": {"a", "b"}},
+            ),
+            "data": [],
+        }
+        cleaned = utils.remove_key_with_none_value(source)
+        self.assertEqual(list(cleaned), ["zero", "disabled", "series", "data"])
+        self.assertIs(cleaned["disabled"], False)
+        self.assertEqual(
+            cleaned["series"],
+            [
+                {"value": [None, "", 0], "itemStyle": {}},
+                {"name": "second", "tags": list(source["series"][1]["tags"])},
+            ],
+        )
+        self.assertEqual(cleaned["data"], [])
+
+    def test_clean_nested_options_detaches_repeated_rows(self):
+        point = {"value": [1, 2], "name": None}
+        source = {"series": [{"data": [point, point]}]}
+        cleaned = utils.remove_key_with_none_value(source)
+        rows = cleaned["series"][0]["data"]
+        rows[0]["value"][0] = 42
+        self.assertEqual(rows[1], {"value": [1, 2]})
+        self.assertEqual(point, {"value": [1, 2], "name": None})
+
+    def test_clean_nested_options_respects_container_iteration(self):
+        class ReversedDict(dict):
+            def items(self):
+                return reversed(list(super().items()))
+
+        class ReversedList(list):
+            def __iter__(self):
+                return reversed(self)
+
+        source = ReversedDict(first=None, values=ReversedList([0, 1]), last=True)
+        cleaned = utils.remove_key_with_none_value(source)
+        self.assertEqual(list(cleaned), ["last", "values"])
+        self.assertEqual(cleaned["values"], [1, 0])
