@@ -1,11 +1,15 @@
+import copy
 import json
+import pickle
 import re
 import unittest
 from decimal import Decimal
 from unittest.mock import patch
 
+import numpy as np
+
 from pyecharts import options as opts
-from pyecharts.charts import Funnel, Grid, Timeline
+from pyecharts.charts import Bar, Funnel, Grid, Timeline
 from pyecharts.commons.utils import JsCode
 from pyecharts.faker import Faker
 
@@ -50,8 +54,10 @@ class TestFunnelChart(unittest.TestCase):
         for data in (
             [opts.FunnelItem("A", 250), {"name": "B", "value": 50}],
             [("A", "250"), ("B", None), ("C", "-"), ("D", float("nan"))],
-            [("A", Decimal(250)), ("B", float("inf"))],
+            [("A", Decimal(250)), ("B", float("inf")), ("C", 10**340)],
             [("A", [250, 900]), ("B", [])],
+            # The integers of NumPy are sent as null
+            [("A", 250), ("B", np.int64(900))],
         ):
             with self.subTest(data=data):
                 self.assertEqual(250, get_max(data))
@@ -64,16 +70,25 @@ class TestFunnelChart(unittest.TestCase):
     def test_funnel_max_of_the_encoded_value(self):
         first_is_high = [("A", [1000, 80]), ("B", [500, 20])]
         second_is_high = [("A", [80, 1000]), ("B", [20, 400])]
+        numbers = [("A", 1000), ("B", 500)]
         for data, encode, expected in (
             (first_is_high, {"value": 0}, 1000),
             (first_is_high, {"value": 1}, 100),
             (second_is_high, {"value": 0}, 100),
             (second_is_high, {"value": 1}, 1000),
             (second_is_high, {"value": [1]}, 1000),
-            # The value is unknown, so the maximum stays as it is
+            # Without a value, ECharts uses the first element
+            (first_is_high, {"tooltip": [0, 1]}, 1000),
+            (second_is_high, {"itemName": 0, "tooltip": [0, 1]}, 100),
+            (numbers, {"tooltip": [0]}, 1000),
+            (numbers, {"value": None}, 1000),
+            (numbers, {"value": []}, 1000),
+            # It isn't clear which the value is, so the maximum stays as it is
+            (first_is_high, {"x": 0}, 100),
             (first_is_high, {"value": "score"}, 100),
             (first_is_high, {"value": 2}, 100),
-            (first_is_high, {"tooltip": [0, 1]}, 100),
+            (first_is_high, {"value": [1, 0]}, 100),
+            (first_is_high, {"value": np.int64(1)}, 100),
             (first_is_high, JsCode("{value: 1}"), 100),
         ):
             with self.subTest(data=data, encode=encode):
@@ -98,16 +113,45 @@ class TestFunnelChart(unittest.TestCase):
         data.append({"name": "C", "value": 250})
         self.assertEqual([250, 2000, 400], render_max())
 
-    def test_funnel_max_in_timeline_and_grid(self):
-        charts = [Funnel().add("a", [("A", value)]) for value in (80, 1000)]
-        timeline, grid = Timeline(), Grid()
-        for chart in charts:
-            timeline.add(chart, "")
-            grid.add(chart, opts.GridOpts())
+    def test_funnel_max_taken_from_another_chart(self):
+        # It is an ordinary number in the options, also if it was left out
+        saved = Funnel().add("a", [("A", 80)]).options["series"][0]["max"]
+        self.assertIs(int, type(saved))
+        for max_ in (saved, json.loads(json.dumps(saved)), copy.deepcopy(saved)):
+            chart = Funnel().add("b", [("A", 1000), ("B", 500)], max_=max_)
+            series = json.loads(chart.dump_options())["series"]
+            self.assertEqual(100, series[0]["max"])
+
+    def test_funnel_max_in_other_charts_and_copies(self):
+        data = [("A", 1000), ("B", 500)]
+        chart = Funnel().add("left out", data).add("given", data, max_=100)
+        for name in ("set", "updated", "merged"):
+            chart.add(name, data)
+        chart.options["series"][2]["max"] = 100
+        chart.options["series"][3].update(max=100, z=3)
+        chart.options["series"][4] |= {"max": 100}
+        expected = [1000, 100, 100, 100, 100]
+
+        def get_max(options):
+            series = [s for s in options["series"] if s["type"] == "funnel"]
+            return [item["max"] for item in series]
+
+        for other in (
+            chart,
+            copy.copy(chart),
+            copy.deepcopy(chart),
+            pickle.loads(pickle.dumps(chart)),
+            Grid().add(chart, opts.GridOpts()),
+            Grid().add(Bar(), opts.GridOpts()).add(chart, opts.GridOpts()),
+            Bar().overlap(chart),
+        ):
+            self.assertEqual(expected, get_max(json.loads(other.dump_options())))
+
+        small = Funnel().add("small", [("A", 80), ("B", 20)])
+        timeline = Timeline().add(chart, "1").add(small, "2")
         frames = json.loads(timeline.dump_options())["options"]
-        self.assertEqual([100, 1000], [frame["series"][0]["max"] for frame in frames])
-        series = json.loads(grid.dump_options())["series"]
-        self.assertEqual([100, 1000], [item["max"] for item in series])
+        self.assertEqual(expected, get_max(frames[0]))
+        self.assertEqual([100], get_max(frames[1]))
 
     def test_custom_legend_entries(self):
         first = {"name": "A", "icon": "circle"}

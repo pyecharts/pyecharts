@@ -1,7 +1,6 @@
 import copy
 import datetime
 import uuid
-from math import isfinite
 
 import simplejson as json
 from jinja2 import Environment
@@ -12,7 +11,7 @@ from ..globals import CurrentConfig, Locale, RenderType, ThemeType, DefaultLocal
 from ..options import InitOpts, RenderOpts
 from ..options.series_options import BasicOpts, AnimationOpts
 from ..render import engine
-from ..types import Numeric, Optional, Sequence, Union
+from ..types import Optional, Sequence, Union
 from .mixins import ChartMixin
 
 
@@ -100,9 +99,8 @@ class Base(ChartMixin):
         return self.chart_id
 
     def get_options(self) -> dict:
-        return _fit_funnel_max(
-            _bind_lines_to_xaxis(utils.remove_key_with_none_value(self.options))
-        )
+        options = _render_series(self.options)
+        return _bind_lines_to_xaxis(utils.remove_key_with_none_value(options))
 
     def dump_options(self) -> str:
         contents = json.dumps(
@@ -203,6 +201,27 @@ class Base(ChartMixin):
             ] = self.load_javascript().load_javascript_contents()
 
 
+def _render_series(options: dict) -> dict:
+    """
+    Replace the series that have a `rendered` method, because some of their options
+    depend on the data. The chart keeps its own, as the data can still change.
+    """
+    if not isinstance(options, dict):
+        return options
+    result = dict(options)
+    # Timeline keeps the options of its charts one level deeper.
+    if isinstance(options.get("baseOption"), dict):
+        frames = options.get("options") or []
+        result["baseOption"] = _render_series(options["baseOption"])
+        result["options"] = [_render_series(frame) for frame in frames]
+    if isinstance(options.get("series"), (list, tuple)):
+        result["series"] = [
+            item.rendered() if hasattr(item, "rendered") else item
+            for item in options["series"]
+        ]
+    return result
+
+
 def _bind_lines_to_xaxis(options: dict) -> dict:
     """
     Write the axis index of lines that only have an `xAxisId`. ECharts fails to
@@ -234,65 +253,6 @@ def _bind_lines_to_xaxis(options: dict) -> dict:
         return {**item, "xAxisIndex": index or 0}
 
     result["series"] = [bind(item) for item in series]
-    return result
-
-
-class _DefaultFunnelMax(int):
-    """The maximum of a funnel without `max_`, which can still grow with the data."""
-
-
-def _fit_funnel_max(options: dict) -> dict:
-    """
-    Raise the default maximum of funnels to their largest value, in place. ECharts
-    draws every value from the maximum up at full width, so they would look the same.
-    The options of the chart keep the default, as the data can still change.
-    """
-    if not isinstance(options, dict):
-        return options
-    # Timeline keeps the options of its charts one level deeper.
-    for part in [options, options.get("baseOption"), *options.get("options", [])]:
-        series = part.get("series") if isinstance(part, dict) else None
-        for item in series if isinstance(series, list) else []:
-            if isinstance(item, dict) and isinstance(
-                item.get("max"), _DefaultFunnelMax
-            ):
-                item["max"] = max([int(item["max"]), *_get_funnel_values(item)])
-    return options
-
-
-def _get_funnel_values(series: dict) -> Sequence[Numeric]:
-    """
-    The values that ECharts draws, or none if `encode` doesn't tell which they are.
-    """
-    data = series.get("data")
-    if not isinstance(data, list) or not data:
-        return []
-    values = [
-        item.get("value") if isinstance(item, (BasicOpts, dict)) else item
-        for item in data
-    ]
-
-    # Which element of a list is the value
-    index, encode = 0, series.get("encode")
-    if encode:
-        index = encode.get("value") if isinstance(encode, dict) else None
-        if isinstance(index, list) and len(index) == 1:
-            index = index[0]
-        # ECharts ignores an index that the first item doesn't have
-        size = len(values[0]) if isinstance(values[0], (list, tuple)) else 1
-        if type(index) is not int or index not in range(size):
-            return []
-
-    result = []
-    for value in values:
-        if isinstance(value, (list, tuple)):
-            value = value[index] if index < len(value) else None
-        try:
-            value = float(value)
-        except (TypeError, ValueError):
-            continue
-        if isfinite(value):
-            result.append(value)
     return result
 
 
