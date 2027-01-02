@@ -1,3 +1,4 @@
+import json
 import unittest
 from itertools import permutations
 from unittest.mock import patch
@@ -60,6 +61,97 @@ class TestLineChart(unittest.TestCase):
         _, content = fake_writer.call_args[0]
         self.assertEqual(c.theme, "white")
         self.assertEqual(c.renderer, "canvas")
+
+    def test_line_dict_values_on_numeric_axis(self):
+        points = [{"value": 2, "status": "ready"}, {"value": 0, "status": "sold"}]
+        chart = (
+            Line()
+            .add_xaxis([1, 2.2])
+            .add_yaxis("stock", points)
+            .set_global_opts(xaxis_opts=opts.AxisOpts(type_="value"))
+        )
+        self.assertEqual(
+            chart.get_options()["series"][0]["data"],
+            [
+                {"value": [1, 2], "status": "ready"},
+                {"value": [2.2, 0], "status": "sold"},
+            ],
+        )
+        self.assertEqual([point["value"] for point in points], [2, 0])
+
+    def test_line_mixed_items_on_numeric_axis(self):
+        item = opts.LineItem(name="two", value=2, symbol="triangle")
+        explicit = opts.LineItem(name="four", value=[12, 4])
+        chart = (
+            Line()
+            .add_xaxis([1, 2.2, 6.5, 9])
+            .add_yaxis("series", [1, item, {"value": 3}, explicit])
+            .set_global_opts(xaxis_opts=opts.AxisOpts(type_="value"))
+        )
+        data = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(data[0], [1, 1])
+        self.assertEqual(data[1]["value"], [2.2, 2])
+        self.assertEqual(data[1]["name"], "two")
+        self.assertEqual(data[1]["symbol"], "triangle")
+        self.assertEqual(data[2]["value"], [6.5, 3])
+        self.assertEqual(data[3]["value"], [12, 4])
+        self.assertEqual(item.opts["value"], 2)
+
+    def test_line_explicit_points_beyond_xaxis(self):
+        first = opts.LineItem(name="one", value=1)
+        second = {"value": (10, 2), "status": "ready"}
+        last = opts.LineItem(name="three", value=[12, 3], symbol="triangle")
+        points = [first, second, 4, last]
+        chart = Line().add_xaxis([2.2]).add_yaxis("series", points)
+        rows = json.loads(chart.dump_options())["series"][0]["data"]
+        self.assertEqual(len(rows), 3)
+        self.assertEqual(rows[0]["value"], [2.2, 1])
+        self.assertEqual(rows[1], {"value": [10, 2], "status": "ready"})
+        self.assertEqual(rows[2]["value"], [12, 3])
+        self.assertEqual(rows[2]["name"], "three")
+        self.assertEqual(rows[2]["symbol"], "triangle")
+        self.assertEqual(first.opts["value"], 1)
+        self.assertEqual(second["value"], (10, 2))
+        self.assertEqual(last.opts["value"], [12, 3])
+
+    def test_line_short_xaxis_skips_incomplete_points(self):
+        points = [
+            1,
+            2,
+            {"value": 3},
+            opts.LineItem(value=4),
+            {"value": []},
+            opts.LineItem(value=[5]),
+        ]
+        chart = Line().add_xaxis([2.2]).add_yaxis("series", points)
+        self.assertEqual(chart.get_options()["series"][0]["data"], [[2.2, 1]])
+
+    def test_line_scalar_items_keep_implicit_positions(self):
+        items = [opts.LineItem(name="one", value=1), opts.LineItem(name="two", value=2)]
+        for chart in (Line(), Line().add_xaxis([2023, 2024])):
+            chart.add_yaxis("series", items)
+            self.assertEqual(chart.options["series"][0]["data"], items)
+
+    def test_line_explicit_points_need_no_xaxis_data(self):
+        points = [opts.LineItem(name="one", value=1), {"value": [3, 4]}]
+        chart = Line().add_yaxis("series", points)
+        self.assertEqual(chart.options["series"][0]["data"], points)
+
+    def test_line_dict_on_secondary_axis(self):
+        points = [1, {"value": 2, "status": "new"}, {"value": ["C", 3]}]
+        chart = (
+            Line()
+            .add_xaxis(["first"])
+            .extend_axis(
+                xaxis={"type": "category", "id": "top"},
+                xaxis_data=["A", "B", "C"],
+            )
+            .add_yaxis("series", points, xaxis_id="top")
+        )
+        self.assertEqual(
+            chart.get_options()["series"][0]["data"],
+            [["A", 1], {"value": ["B", 2], "status": "new"}, {"value": ["C", 3]}],
+        )
 
     @patch("pyecharts.render.engine.write_utf8_html_file")
     def test_set_global_opts(self, fake_writer):
@@ -369,6 +461,69 @@ class TestLineChart(unittest.TestCase):
                     line.options["series"][0]["data"], [["X", 3], ["Y", 4], ["Z", 5]]
                 )
 
+    def test_line_xaxis_id_preserves_item_labels_in_overlap_and_grid(self):
+        item = opts.LineItem(name="middle", value=20)
+        point = {"value": 10, "status": "ready"}
+        for points in (
+            [point, {"value": 20}, {"value": 30}],
+            [point, item, 30],
+            [point, item, {"value": [0, 30]}],
+            [point, item, opts.LineItem(value=[0, 30])],
+        ):
+            with self.subTest(points=points):
+                line = (
+                    Line()
+                    .add_xaxis(["A", "B", "C"])
+                    .set_global_opts(xaxis_opts={"id": "main"})
+                    .add_yaxis("line", points, xaxis_id="main")
+                )
+                host = (
+                    Bar()
+                    .add_xaxis(["C", "B", "A"])
+                    .add_yaxis("bar", [1, 2, 3])
+                    .set_global_opts(xaxis_opts={"id": "main"})
+                    .overlap(line)
+                )
+                grid = Grid()
+                grid.add(host, opts.GridOpts(), is_control_axis_index=True)
+                for chart in (host, grid):
+                    data = chart.options["series"][1]["data"]
+                    self.assertEqual(data[0]["value"], ["A", 10])
+                    self.assertEqual(data[1]["value"], ["B", 20])
+                    original = line.options["series"][0]["data"]
+                    if isinstance(data[2], opts.LineItem):
+                        self.assertEqual(data[2].opts, original[2].opts)
+                    else:
+                        self.assertEqual(data[2], original[2])
+                    data[0]["value"][1] = 99
+                    self.assertEqual(original[0]["value"], ["A", 10])
+                self.assertEqual(point["value"], 10)
+                self.assertEqual(item.opts["value"], 20)
+
+    def test_line_xaxis_id_rebinds_items_to_different_labels(self):
+        style = opts.ItemStyleOpts(color="red")
+        item = opts.LineItem(value=20, itemstyle_opts=style)
+        for explicit in ({"value": ["I", 30]}, opts.LineItem(value=["I", 30])):
+            with self.subTest(explicit=explicit):
+                points = [{"value": 10}, item, explicit]
+                line = (
+                    Line()
+                    .add_xaxis(["A", "B", "C"])
+                    .add_yaxis("line", points, xaxis_id="host")
+                )
+                host = self._line_host().overlap(line)
+                grid = Grid()
+                grid.add(host, opts.GridOpts(), is_control_axis_index=True)
+                for chart in (host, grid):
+                    series = json.loads(chart.dump_options())["series"]
+                    data = series[1]["data"]
+                    self.assertEqual(
+                        [row["value"] for row in data],
+                        [["H", 10], ["I", 20], ["I", 30]],
+                    )
+                    self.assertEqual(data[1]["itemStyle"]["color"], "red")
+                self.assertEqual(item.opts["value"], 20)
+
     def test_line_xaxis_id_overlap(self):
         host = (
             Bar()
@@ -379,6 +534,49 @@ class TestLineChart(unittest.TestCase):
         line = Line().add_xaxis(["A", "B"]).add_yaxis("line", [3, 4, 5], xaxis_id="host")
         series = host.overlap(line).options["series"]
         self.assertEqual(series[1]["data"], [["H", 3], ["I", 4], ["J", 5]])
+
+    def test_line_xaxis_id_grid_keeps_edited_item_style(self):
+        style = opts.ItemStyleOpts(color="red")
+        points = [1, opts.LineItem(value=2, itemstyle_opts=style)]
+        line = (
+            Line()
+            .add_xaxis(["X", "Y"])
+            .extend_axis(xaxis={"id": "top"}, xaxis_data=["A", "B"])
+            .add_yaxis("line", points, xaxis_id="top")
+        )
+        source = line.options["series"][0]["data"][1]["itemStyle"]
+        source.update(color="green")
+        bar = Bar().add_xaxis(["P"]).add_yaxis("bar", [1])
+        grid = Grid().add(bar, opts.GridOpts()).add(line, opts.GridOpts())
+        point = grid.options["series"][1]["data"][1]
+        self.assertEqual(point["value"], ["B", 2])
+        self.assertEqual(point["itemStyle"].get("color"), "green")
+        point["itemStyle"].update(color="blue")
+        self.assertEqual(source.get("color"), "green")
+        self.assertEqual(style.get("color"), "red")
+
+    def test_line_xaxis_id_isolates_explicit_points(self):
+        points = [{"value": ["A", 10]}, opts.LineItem(value=["B", 20])]
+        line = Line().add_xaxis(["A"]).add_yaxis("line", points, xaxis_id="main")
+        bar = (
+            Bar()
+            .add_xaxis(["B", "A"])
+            .add_yaxis("bar", [1, 2])
+            .set_global_opts(xaxis_opts={"id": "main"})
+        )
+        grid = (
+            Grid()
+            .add(bar, opts.GridOpts())
+            .add(line, opts.GridOpts(), is_control_axis_index=True)
+        )
+        for chart in (grid, bar.overlap(line)):
+            first, second = chart.options["series"][-1]["data"]
+            self.assertEqual(first["value"], ["A", 10])
+            self.assertEqual(second.get("value"), ["B", 20])
+            first["value"][1] = second.get("value")[1] = 0
+        for source in (points, line.options["series"][0]["data"]):
+            self.assertEqual(source[0]["value"], ["A", 10])
+            self.assertEqual(source[1].get("value"), ["B", 20])
 
     def test_line_xaxis_id_keeps_edited_data_in_grid(self):
         line = self._line_on_second_axis()

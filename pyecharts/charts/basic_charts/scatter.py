@@ -5,6 +5,7 @@ from ... import types
 from ...charts.chart import RectChart
 from ...commons.utils import JsCode, find_axis_index
 from ...globals import ChartType
+from ...options.series_options import BasicOpts
 
 _EXACT_SCALAR_TYPES = (str, int, float, bool, type(None))
 
@@ -33,6 +34,8 @@ def _same_data(left, right, same_nan: bool = False) -> bool:
         )
     if type(left) is not type(right):
         return False
+    if isinstance(left, BasicOpts):
+        return _same_data(left.opts, right.opts, same_nan)
     if isinstance(left, JsCode):
         return left.js_code == right.js_code
     if isinstance(left, dict):
@@ -94,7 +97,12 @@ class _IndexedScatterData(list):
                 scalar_candidates.add((candidate_type, candidate))
             else:
                 fallback_candidates.append(candidate)
-        for row in self:
+        for row, source in zip(self, self._y_axis):
+            if isinstance(row, (dict, opts.LineItem)):
+                # Explicit coordinates should not rebind other points.
+                if isinstance(source.get("value"), (list, tuple)):
+                    continue
+                row = row.get("value")
             if not isinstance(row, list) or len(row) < 2:
                 return False
             label = row[0]
@@ -126,7 +134,7 @@ class _IndexedScatterData(list):
         axis_id: types.Optional[types.Numeric] = None,
     ) -> types.Sequence:
         if not _same_data(self, self._original_data, same_nan=True):
-            return self
+            return deepcopy(self)
         values = self._resolve_axis_data(axes, index, axis_id)
         if values is not None and not self._has_compatible_x_labels(values):
             return self._pair_fn(values, deepcopy(self._y_axis))
